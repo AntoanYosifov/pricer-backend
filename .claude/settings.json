@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(~/.gradle/caches/modules-2/files-2.1/org.springframework.boot/**)"
+    ],
+    "ask": [
+      "Edit(./src/main/resources/db/migration/**)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(rm -rf *)",
+      "Read(./.env)"
+    ]
+  }
+}
