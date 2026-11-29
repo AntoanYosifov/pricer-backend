@@ -20,6 +20,9 @@ unmet acceptance criteria. Read-only: you report, the author fixes.
 
 ## Gather (yourself - do not rely on anyone's summary)
 
+You already run in the repo root. Write each command plainly: no `git -C`, no `--repo`, no `$( )`.
+A hook blocks anything else.
+
 1. `gh issue view <n>` - the acceptance criteria are the definition of done.
 2. `git diff --stat main...HEAD`, then `git diff main...HEAD` (one command per call; no pipes).
 3. The rules: `CLAUDE.md` is already loaded. Read only the docs the diff touches:
