@@ -74,9 +74,9 @@ public class RetailerProductEntity {
                              BigDecimal baseFactor, Instant refreshedAt) {
         this.name = name;
         this.brand = brand;
-        this.packSize = packSize;
+        this.packSize = requirePositiveOrNull(packSize, "packSize");
         this.packUnit = packUnit;
-        this.baseFactor = baseFactor;
+        this.baseFactor = requirePositiveOrNull(baseFactor, "baseFactor");
         this.catalogRefreshedAt = Objects.requireNonNull(refreshedAt, "refreshedAt");
     }
 
@@ -134,5 +134,12 @@ public class RetailerProductEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    private static BigDecimal requirePositiveOrNull(BigDecimal value, String field) {
+        if (value != null && value.signum() <= 0) {
+            throw new IllegalArgumentException(field + " must be > 0, was " + value);
+        }
+        return value;
     }
 }
