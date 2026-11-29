@@ -44,6 +44,7 @@ out/
 CLAUDE.md
 PROJECT-DOC.md
 four_questions/the-four-questions.md
+docs/
 
 ### Raw source payloads — runtime archive, never committed ###
 var/
