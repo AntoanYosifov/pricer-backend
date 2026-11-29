@@ -38,7 +38,7 @@ You already run in the repo root. Write each command plainly: no `git -C`, no `$
 2. The rules: `CLAUDE.md` is already loaded. Read the docs for the area:
    schema/entities -> `docs/schema.md`, `docs/jpa-notes.md`, `src/main/resources/db/migration/`;
    ingestion/parsers -> `docs/ingestion.md`, `docs/data-sources.md`, `src/test/resources/fixtures/`;
-   badge -> `docs/badge-logic.md`. If a doc is missing (a fresh clone), say so in the output.
+   badge -> `docs/badge-logic.md`; any integration test -> `docs/testing.md`. If a doc is missing (a fresh clone), say so in the output.
 3. Signatures (mode `contract`): `git diff --name-only main...HEAD` or Glob to locate files, then
    LSP `documentSymbol` per class and `hover` on constructors and methods for full signatures.
    Mode `spec-first`: there is no implementation yet; the signatures are in the issue or the input.
