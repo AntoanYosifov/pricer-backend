@@ -74,18 +74,27 @@ public class IngestionRunEntity {
 
     public void succeed(Instant finishedAt, int itemsSeen, int itemsWritten) {
         requireRunning();
-        this.finishedAt = Objects.requireNonNull(finishedAt, "finishedAt");
-        this.itemsSeen = requireNonNegative(itemsSeen, "itemsSeen");
-        this.itemsWritten = requireNonNegative(itemsWritten, "itemsWritten");
+        Objects.requireNonNull(finishedAt, "finishedAt");
+        requireNonNegativeOrNull(itemsSeen, "itemsSeen");
+        requireNonNegativeOrNull(itemsWritten, "itemsWritten");
+
+        this.finishedAt = finishedAt;
+        this.itemsSeen = itemsSeen;
+        this.itemsWritten = itemsWritten;
         this.status = IngestionRunStatus.SUCCESS;
     }
 
     public void fail(Instant finishedAt, String error, Integer itemsSeen, Integer itemsWritten) {
         requireRunning();
-        this.finishedAt = Objects.requireNonNull(finishedAt, "finishedAt");
-        this.error = Objects.requireNonNull(error, "error");
-        this.itemsSeen = itemsSeen == null ? null : requireNonNegative(itemsSeen, "itemsSeen");
-        this.itemsWritten = itemsWritten == null ? null : requireNonNegative(itemsWritten, "itemsWritten");
+        Objects.requireNonNull(finishedAt, "finishedAt");
+        Objects.requireNonNull(error, "error");
+        requireNonNegativeOrNull(itemsSeen, "itemsSeen");
+        requireNonNegativeOrNull(itemsWritten, "itemsWritten");
+
+        this.finishedAt = finishedAt;
+        this.error = error;
+        this.itemsSeen = itemsSeen;
+        this.itemsWritten = itemsWritten;
         this.status = IngestionRunStatus.FAILED;
     }
 
@@ -95,11 +104,10 @@ public class IngestionRunEntity {
         }
     }
 
-    private static int requireNonNegative(int value, String field) {
-        if (value < 0) {
+    private static void requireNonNegativeOrNull(Integer value, String field) {
+        if (value != null && value < 0) {
             throw new IllegalArgumentException(field + " must be >= 0, was " + value);
         }
-        return value;
     }
 
     public UUID getId() {

@@ -72,12 +72,16 @@ public class RetailerProductEntity {
 
     public void applyCatalog(String name, String brand, BigDecimal packSize, String packUnit,
                              BigDecimal baseFactor, Instant refreshedAt) {
+        requirePositiveOrNull(packSize, "packSize");
+        requirePositiveOrNull(baseFactor, "baseFactor");
+        Objects.requireNonNull(refreshedAt, "refreshedAt");
+
         this.name = name;
         this.brand = brand;
-        this.packSize = requirePositiveOrNull(packSize, "packSize");
+        this.packSize = packSize;
         this.packUnit = packUnit;
-        this.baseFactor = requirePositiveOrNull(baseFactor, "baseFactor");
-        this.catalogRefreshedAt = Objects.requireNonNull(refreshedAt, "refreshedAt");
+        this.baseFactor = baseFactor;
+        this.catalogRefreshedAt = refreshedAt;
     }
 
     public UUID getId() {
