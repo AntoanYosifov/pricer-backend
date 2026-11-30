@@ -1,6 +1,9 @@
 package com.antdevrealm.pricer_backend.ingestion;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Objects;
+import java.util.Set;
 
 public record FailureReason(String text) {
 
@@ -12,8 +15,26 @@ public record FailureReason(String text) {
 
     public static FailureReason of(Throwable cause) {
         Objects.requireNonNull(cause, "cause");
-        String type = cause.getClass().getName();
-        String message = cause.getMessage();
-        return new FailureReason(message == null || message.isBlank() ? type : type + ": " + message);
+        Throwable root = rootCause(cause);
+        String text = describe(cause);
+        if (root != cause) {
+            text += "; caused by " + describe(root);
+        }
+        return new FailureReason(text);
+    }
+
+    private static Throwable rootCause(Throwable t) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Throwable current = t;
+        while (current.getCause() != null && seen.add(current)) {
+            current = current.getCause();
+        }
+        return current;
+    }
+
+    private static String describe(Throwable t) {
+        String type = t.getClass().getName();
+        String message = t.getMessage();
+        return message == null || message.isBlank() ? type : type + ": " + message;
     }
 }
