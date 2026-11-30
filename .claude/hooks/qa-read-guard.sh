@@ -8,7 +8,7 @@ trap 'echo "qa-tester: guard error, blocking." >&2; exit 2' ERR
 
 source "$(dirname "$0")/lib-canonical-path.sh"
 root=$(canonical_path "${CLAUDE_PROJECT_DIR:?}")
-main="$root/src/main/java"
+main=$(canonical_path "$root/src/main/java")
 input=$(cat)
 tool=$(jq -r '.tool_name // ""' <<<"$input")
 

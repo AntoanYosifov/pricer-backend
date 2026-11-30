@@ -9,6 +9,6 @@ canonical_path() {
     p=$(dirname "$p")
   done
   local base
-  base=$(realpath "$p")
+  base=$(realpath "$p") || return 1
   echo "${base%/}$tail"
 }
