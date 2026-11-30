@@ -130,7 +130,7 @@ class IngestionRunEntityTest {
     void failRecordsErrorFinishAndStatus() {
         IngestionRunEntity r = run(IngestionRunKind.PRICE);
 
-        r.fail(END, "HTTP 503 from price route", 10, 4);
+        r.fail(END, new FailureReason("HTTP 503 from price route"), 10, 4);
 
         assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.FAILED);
         assertThat(r.getFinishedAt()).isEqualTo(END);
@@ -143,7 +143,7 @@ class IngestionRunEntityTest {
     void failAcceptsUnknownCountsBecauseACrashMayNotKnowThem() {
         IngestionRunEntity r = run(IngestionRunKind.PRICE);
 
-        r.fail(END, "boom", null, null);
+        r.fail(END, new FailureReason("boom"), null, null);
 
         assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.FAILED);
         assertThat(r.getItemsSeen()).isNull();
@@ -152,8 +152,8 @@ class IngestionRunEntityTest {
 
     @Test
     void failRejectsNegativeKnownCounts() {
-        assertThatThrownBy(() -> run(IngestionRunKind.PRICE).fail(END, "boom", -1, 0)).isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> run(IngestionRunKind.PRICE).fail(END, "boom", 0, -1)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> run(IngestionRunKind.PRICE).fail(END, new FailureReason("boom"), -1, 0)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> run(IngestionRunKind.PRICE).fail(END, new FailureReason("boom"), 0, -1)).isInstanceOf(RuntimeException.class);
     }
 
     @Test
@@ -172,7 +172,7 @@ class IngestionRunEntityTest {
         IngestionRunEntity r = run(IngestionRunKind.PRICE);
         r.succeed(END, 5, 5);
 
-        assertThatThrownBy(() -> r.fail(END.plusSeconds(1), "late", 5, 5)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> r.fail(END.plusSeconds(1), new FailureReason("late"), 5, 5)).isInstanceOf(RuntimeException.class);
 
         assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.SUCCESS);
         assertThat(r.getError()).isNull();
@@ -181,7 +181,7 @@ class IngestionRunEntityTest {
     @Test
     void succeedAfterFailIsRejectedSoAFailureCannotBeLaundered() {
         IngestionRunEntity r = run(IngestionRunKind.PRICE);
-        r.fail(END, "boom", null, null);
+        r.fail(END, new FailureReason("boom"), null, null);
 
         assertThatThrownBy(() -> r.succeed(END.plusSeconds(1), 5, 5)).isInstanceOf(RuntimeException.class);
 
@@ -192,9 +192,9 @@ class IngestionRunEntityTest {
     @Test
     void failTwiceIsRejectedSoTheFirstErrorIsNotOverwritten() {
         IngestionRunEntity r = run(IngestionRunKind.PRICE);
-        r.fail(END, "first", null, null);
+        r.fail(END, new FailureReason("first"), null, null);
 
-        assertThatThrownBy(() -> r.fail(END.plusSeconds(1), "second", null, null)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> r.fail(END.plusSeconds(1), new FailureReason("second"), null, null)).isInstanceOf(RuntimeException.class);
 
         assertThat(r.getError()).isEqualTo("first");
     }
@@ -298,7 +298,7 @@ class IngestionRunEntityTest {
         String stackTrace = "java.lang.IllegalStateException: boom\n\tat x.y.Z(Z.java:1)\n".repeat(500);
         IngestionRunEntity r = run(IngestionRunKind.PRICE);
         em.persist(r);
-        r.fail(END, stackTrace, 1, 0);
+        r.fail(END, new FailureReason(stackTrace), 1, 0);
         em.flush();
         em.clear();
 

@@ -23,7 +23,6 @@ public class CategoryEntity {
     @Column(nullable = false, updatable = false)
     private String slug;
 
-    // Nullable: the seed only carries slugs today. Display falls back to the slug.
     @Column
     private String name;
 

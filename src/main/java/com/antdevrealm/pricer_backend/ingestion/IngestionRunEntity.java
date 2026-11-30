@@ -84,15 +84,15 @@ public class IngestionRunEntity {
         this.status = IngestionRunStatus.SUCCESS;
     }
 
-    public void fail(Instant finishedAt, String error, Integer itemsSeen, Integer itemsWritten) {
+    public void fail(Instant finishedAt, FailureReason reason, Integer itemsSeen, Integer itemsWritten) {
         requireRunning();
         Objects.requireNonNull(finishedAt, "finishedAt");
-        Objects.requireNonNull(error, "error");
+        Objects.requireNonNull(reason, "reason");
         requireNonNegativeOrNull(itemsSeen, "itemsSeen");
         requireNonNegativeOrNull(itemsWritten, "itemsWritten");
 
         this.finishedAt = finishedAt;
-        this.error = error;
+        this.error = reason.text();
         this.itemsSeen = itemsSeen;
         this.itemsWritten = itemsWritten;
         this.status = IngestionRunStatus.FAILED;
