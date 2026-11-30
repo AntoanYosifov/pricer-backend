@@ -65,6 +65,15 @@ You already run in the repo root. Write each command plainly: no `git -C`, no `$
   Integration tests need the Testcontainers setup that exists; if it doesn't exist, report it as a
   gap - you cannot change `build.gradle`.
 - Test names state the contract: `persistRejectsDuplicateSlug`, not `test1`.
+- **A failure assertion must fail for one reason only.** Never stop at `isInstanceOf(RuntimeException
+  .class)` or `Exception.class`: a typo, an unknown entity name or a missing bean throws those too, so
+  the test passes without reaching the rule. You can't read the code, so pin the reason another way:
+  the narrowest type the contract or the library documents (`IllegalArgumentException`, Hibernate's
+  documented exception), a message fragment naming the field or constraint, or the constraint name
+  in the cause chain. Also assert the state afterwards (nothing written, value unchanged). If you
+  can't name the reason, report it under Ambiguities instead of asserting broadly.
+- No fully qualified class names inside strings (JPQL, reflection). Use the entity name, so a
+  package move can't turn the test into a false pass.
 - Run `./gradlew test --tests '<your classes>'`, then the full `./gradlew test`.
 - **A red test is a finding, not a problem to make go away.** Never weaken an assertion to get green.
   Classify every failure: `suspected bug` (the code breaks the spec) or `spec gap` (the spec is
