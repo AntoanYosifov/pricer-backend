@@ -1,3 +1,13 @@
+retailers:
+  - code: spar
+    name: SPAR
+    website_url: https://www.spar.at
+    outlets:
+      - external_code: "8999"
+        name: SPAR national
+        is_default: true
+        # salesChannel NATIONAL — a pseudo-store, not a physical branch
+
 products:
   - slug: butter
     name: Butter
