@@ -337,6 +337,287 @@ class IngestionRunEntityTest {
     }
 
     @Test
+    void failRejectsNullFinishTimeAndLeavesRunRunning() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        assertThatThrownBy(() -> r.fail(null, new FailureReason("boom"), 1, 1)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.RUNNING);
+        assertThat(r.getError()).isNull();
+        assertThat(r.getItemsSeen()).isNull();
+    }
+
+    @Test
+    void failRejectsNullReasonSoAFailedRunAlwaysHasAnError() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        assertThatThrownBy(() -> r.fail(END, null, 1, 1)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.RUNNING);
+        assertThat(r.getFinishedAt()).isNull();
+        assertThat(r.getItemsSeen()).isNull();
+    }
+
+    @Test
+    void failRejectedForNegativeWrittenCountDoesNotHalfApplyTheSeenCount() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        assertThatThrownBy(() -> r.fail(END, new FailureReason("boom"), 10, -1)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.RUNNING);
+        assertThat(r.getFinishedAt()).isNull();
+        assertThat(r.getError()).isNull();
+        assertThat(r.getItemsSeen()).isNull();
+        assertThat(r.getItemsWritten()).isNull();
+    }
+
+    @Test
+    void failRejectedForNegativeSeenCountDoesNotHalfApplyTheWrittenCount() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        assertThatThrownBy(() -> r.fail(END, new FailureReason("boom"), -1, 10)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.RUNNING);
+        assertThat(r.getError()).isNull();
+        assertThat(r.getItemsSeen()).isNull();
+        assertThat(r.getItemsWritten()).isNull();
+    }
+
+    @Test
+    void failRejectedAttemptDoesNotBlockALaterValidFail() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        assertThatThrownBy(() -> r.fail(END, new FailureReason("boom"), -1, 0)).isInstanceOf(RuntimeException.class);
+
+        r.fail(END, new FailureReason("real cause"), 3, 1);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.FAILED);
+        assertThat(r.getError()).isEqualTo("real cause");
+        assertThat(r.getItemsSeen()).isEqualTo(3);
+    }
+
+    @Test
+    void failAcceptsZeroCountsAsRealValuesDistinctFromUnknown() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        r.fail(END, new FailureReason("parser wrote nothing"), 0, 0);
+
+        assertThat(r.getItemsSeen()).isZero();
+        assertThat(r.getItemsWritten()).isZero();
+    }
+
+    @Test
+    void failAcceptsOnlyOneCountKnown() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        r.fail(END, new FailureReason("crashed while writing"), 12, null);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.FAILED);
+        assertThat(r.getItemsSeen()).isEqualTo(12);
+        assertThat(r.getItemsWritten()).isNull();
+    }
+
+    @Test
+    void failKeepsTheMinimumRemainingRequestsObservedBeforeTheCrash() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        r.observeRemainingRequests(17);
+
+        r.fail(END, new FailureReason("boom"), null, null);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(17);
+    }
+
+    @Test
+    void failFromAThrowableStoresTypeAndMessageInTheErrorColumn() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+
+        r.fail(END, FailureReason.of(new IllegalStateException("volume dropped to 12 of 50")), 12, 12);
+        em.flush();
+        em.clear();
+
+        String error = em.find(IngestionRunEntity.class, r.getId()).getError();
+        assertThat(error).contains("IllegalStateException").contains("volume dropped to 12 of 50");
+    }
+
+    @Test
+    void failedRunRoundTripsStatusTextFinishInstantAndErrorAsStoredInTheDatabase() {
+        IngestionRunEntity r = run(IngestionRunKind.CATALOG);
+        em.persist(r);
+        r.fail(END, new FailureReason("Fehler: Preis ≠ Grundpreis"), null, 0);
+        em.flush();
+        em.clear();
+
+        Object[] row = (Object[]) em.createNativeQuery(
+                        "select status, error, finished_at is not null, items_seen is null, items_written from ingestion_run where id = :id")
+                .setParameter("id", r.getId()).getSingleResult();
+
+        assertThat(row[0]).isEqualTo("FAILED");
+        assertThat(row[1]).isEqualTo("Fehler: Preis ≠ Grundpreis");
+        assertThat(row[2]).isEqualTo(true);
+        assertThat(row[3]).isEqualTo(true);
+        assertThat(((Number) row[4]).intValue()).isZero();
+    }
+
+    @Test
+    void failedRunKeepsFinishInstantWithMicrosecondPrecision() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.fail(END, new FailureReason("boom"), null, null);
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(IngestionRunEntity.class, r.getId()).getFinishedAt()).isEqualTo(END);
+    }
+
+    @Test
+    void failedRunWithMinRemainingRequestsRoundTrips() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.observeRemainingRequests(33);
+        r.fail(END, new FailureReason("boom"), 5, 2);
+        em.flush();
+        em.clear();
+
+        IngestionRunEntity loaded = em.find(IngestionRunEntity.class, r.getId());
+        assertThat(loaded.getMinRemainingRequests()).isEqualTo(33);
+        assertThat(loaded.getStatus()).isEqualTo(IngestionRunStatus.FAILED);
+    }
+
+    @Test
+    void observeRemainingRequestsAcceptsNegativeReadingAsReportedBecauseMonitoringMustNeverThrow() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        r.observeRemainingRequests(40);
+
+        r.observeRemainingRequests(-1);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(-1);
+    }
+
+    @Test
+    void observeRemainingRequestsAcceptsNegativeFirstReadingAsReported() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        r.observeRemainingRequests(-5);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(-5);
+    }
+
+    @Test
+    void negativeRemainingRequestsReadingIsStoredAsReported() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.observeRemainingRequests(-3);
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(IngestionRunEntity.class, r.getId()).getMinRemainingRequests()).isEqualTo(-3);
+    }
+
+    @Test
+    void observeRemainingRequestsAfterSucceedIsRejectedAndKeepsTheMinimum() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        r.observeRemainingRequests(50);
+        r.succeed(END, 5, 5);
+
+        assertThatThrownBy(() -> r.observeRemainingRequests(10)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(50);
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.SUCCESS);
+    }
+
+    @Test
+    void observeRemainingRequestsAfterFailIsRejectedAndKeepsTheMinimum() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        r.observeRemainingRequests(50);
+        r.fail(END, new FailureReason("boom"), null, null);
+
+        assertThatThrownBy(() -> r.observeRemainingRequests(10)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(50);
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.FAILED);
+    }
+
+    @Test
+    void observeRemainingRequestsAfterSucceedIsRejectedEvenWhenNoReadingWasRecorded() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        r.succeed(END, 0, 0);
+
+        assertThatThrownBy(() -> r.observeRemainingRequests(10)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getMinRemainingRequests()).isNull();
+    }
+
+    @Test
+    void observeRemainingRequestsAfterFailIsRejectedEvenWhenNoReadingWasRecorded() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        r.fail(END, new FailureReason("boom"), null, null);
+
+        assertThatThrownBy(() -> r.observeRemainingRequests(10)).isInstanceOf(RuntimeException.class);
+
+        assertThat(r.getMinRemainingRequests()).isNull();
+    }
+
+    @Test
+    void observeRemainingRequestsRepeatedEqualReadingIsHarmless() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        r.observeRemainingRequests(60);
+        r.observeRemainingRequests(60);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(60);
+    }
+
+    @Test
+    void observeRemainingRequestsFirstReadingIsStoredEvenWhenItIsTheMaximum() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        r.observeRemainingRequests(Integer.MAX_VALUE);
+
+        assertThat(r.getMinRemainingRequests()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    void observeRemainingRequestsDoesNotChangeStatusOrFinish() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        r.observeRemainingRequests(10);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.RUNNING);
+        assertThat(r.getFinishedAt()).isNull();
+        assertThat(r.getItemsSeen()).isNull();
+    }
+
+    @Test
+    void zeroRemainingRequestsIsStoredAsZeroNotNull() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.observeRemainingRequests(0);
+        em.flush();
+        em.clear();
+
+        Object stored = em.createNativeQuery("select min_remaining_requests from ingestion_run where id = :id")
+                .setParameter("id", r.getId()).getSingleResult();
+
+        assertThat(stored).isNotNull();
+        assertThat(((Number) stored).intValue()).isZero();
+    }
+
+    @Test
+    void observeRemainingRequestsAfterFlushLowersTheStoredMinimumOnNextFlush() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.observeRemainingRequests(100);
+        em.flush();
+
+        r.observeRemainingRequests(80);
+        r.observeRemainingRequests(90);
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(IngestionRunEntity.class, r.getId()).getMinRemainingRequests()).isEqualTo(80);
+    }
+
+    @Test
     void multipleRunsOfBothKindsCoexistForOneRetailer() {
         em.persist(run(IngestionRunKind.CATALOG));
         em.persist(run(IngestionRunKind.PRICE));

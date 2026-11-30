@@ -177,6 +177,172 @@ class RetailerProductEntityTest {
         assertThat(rp.getCatalogRefreshedAt()).as("refresh stamp must not claim success").isNull();
     }
 
+    @Test
+    void applyCatalogRejectsNullRefreshedAtBecauseTheStampIsTheProofOfARefresh() {
+        RetailerProductEntity rp = sku("1234567");
+
+        assertThatThrownBy(() -> rp.applyCatalog("Name", "Brand", new BigDecimal("0.250"), "KG", new BigDecimal("0.2500"), null))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void applyCatalogRejectsNullRefreshedAtEvenWhenEveryOtherFieldIsAbsent() {
+        RetailerProductEntity rp = sku("1234567");
+
+        assertThatThrownBy(() -> rp.applyCatalog(null, null, null, null, null, null))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void applyCatalogRejectedForNullRefreshedAtLeavesFreshEntityUntouched() {
+        RetailerProductEntity rp = sku("1234567");
+
+        assertThatThrownBy(() -> rp.applyCatalog("Name", "Brand", new BigDecimal("0.250"), "KG", new BigDecimal("0.2500"), null))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(rp.getName()).as("name must not be half-applied").isNull();
+        assertThat(rp.getBrand()).as("brand must not be half-applied").isNull();
+        assertThat(rp.getPackSize()).as("pack size must not be half-applied").isNull();
+        assertThat(rp.getPackUnit()).as("pack unit must not be half-applied").isNull();
+        assertThat(rp.getBaseFactor()).as("base factor must not be half-applied").isNull();
+        assertThat(rp.getCatalogRefreshedAt()).isNull();
+    }
+
+    @Test
+    void applyCatalogRejectedForNullRefreshedAtKeepsThePreviousSuccessfulRefresh() {
+        RetailerProductEntity rp = sku("1234567");
+        rp.applyCatalog("Alt", "A", new BigDecimal("0.500"), "KG", new BigDecimal("0.5000"), REFRESHED);
+
+        assertThatThrownBy(() -> rp.applyCatalog("Neu", "B", new BigDecimal("0.250"), "KG", new BigDecimal("0.2500"), null))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(rp.getName()).isEqualTo("Alt");
+        assertThat(rp.getBrand()).isEqualTo("A");
+        assertThat(rp.getPackSize()).isEqualByComparingTo("0.500");
+        assertThat(rp.getBaseFactor()).isEqualByComparingTo("0.5000");
+        assertThat(rp.getCatalogRefreshedAt()).isEqualTo(REFRESHED);
+    }
+
+    @Test
+    void applyCatalogRejectedForBadBaseFactorKeepsThePreviousRefreshStamp() {
+        RetailerProductEntity rp = sku("1234567");
+        rp.applyCatalog("Alt", "A", new BigDecimal("0.500"), "KG", new BigDecimal("0.5000"), REFRESHED);
+        Instant later = REFRESHED.plus(7, ChronoUnit.DAYS);
+
+        assertThatThrownBy(() -> rp.applyCatalog("Neu", "B", new BigDecimal("0.250"), "KG", BigDecimal.ZERO, later))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(rp.getName()).isEqualTo("Alt");
+        assertThat(rp.getPackSize()).isEqualByComparingTo("0.500");
+        assertThat(rp.getCatalogRefreshedAt()).isEqualTo(REFRESHED);
+    }
+
+    @Test
+    void applyCatalogRejectedForBadPackSizeKeepsThePreviousRefreshStamp() {
+        RetailerProductEntity rp = sku("1234567");
+        rp.applyCatalog("Alt", "A", new BigDecimal("0.500"), "KG", new BigDecimal("0.5000"), REFRESHED);
+        Instant later = REFRESHED.plus(7, ChronoUnit.DAYS);
+
+        assertThatThrownBy(() -> rp.applyCatalog("Neu", "B", new BigDecimal("-1"), "KG", new BigDecimal("0.2500"), later))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(rp.getBrand()).isEqualTo("A");
+        assertThat(rp.getBaseFactor()).isEqualByComparingTo("0.5000");
+        assertThat(rp.getCatalogRefreshedAt()).isEqualTo(REFRESHED);
+    }
+
+    @Test
+    void applyCatalogRejectedAttemptDoesNotBlockALaterValidRefresh() {
+        RetailerProductEntity rp = sku("1234567");
+        assertThatThrownBy(() -> rp.applyCatalog("n", "b", new BigDecimal("0.250"), "KG", new BigDecimal("0.2500"), null))
+                .isInstanceOf(RuntimeException.class);
+
+        rp.applyCatalog("n", "b", new BigDecimal("0.250"), "KG", new BigDecimal("0.2500"), REFRESHED);
+
+        assertThat(rp.getCatalogRefreshedAt()).isEqualTo(REFRESHED);
+        assertThat(rp.getName()).isEqualTo("n");
+    }
+
+    @Test
+    void applyCatalogStampsTheGivenInstantRatherThanTheWallClock() {
+        RetailerProductEntity rp = sku("1234567");
+        Instant farPast = Instant.parse("2001-02-03T04:05:06.000007Z");
+
+        rp.applyCatalog("n", "b", null, null, null, farPast);
+
+        assertThat(rp.getCatalogRefreshedAt()).isEqualTo(farPast);
+    }
+
+    @Test
+    void applyCatalogRefreshStampRoundTripsAtMicrosecondPrecisionForTheUnixEpoch() {
+        RetailerProductEntity rp = sku("1234567");
+        rp.applyCatalog("n", "b", null, null, null, Instant.EPOCH);
+        em.persist(rp);
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(RetailerProductEntity.class, rp.getId()).getCatalogRefreshedAt()).isEqualTo(Instant.EPOCH);
+    }
+
+    @Test
+    void applyCatalogRefreshStampIsStoredAsTheSameUtcInstantRegardlessOfJvmZone() {
+        RetailerProductEntity rp = sku("1234567");
+        rp.applyCatalog("n", "b", null, null, null, REFRESHED);
+        em.persist(rp);
+        em.flush();
+
+        Number epoch = (Number) em.createNativeQuery(
+                        "select extract(epoch from catalog_refreshed_at) from retailer_product where id = :id")
+                .setParameter("id", rp.getId()).getSingleResult();
+
+        double expected = REFRESHED.getEpochSecond() + REFRESHED.getNano() / 1_000_000_000.0;
+        assertThat(epoch.doubleValue()).isCloseTo(expected, within(0.001));
+    }
+
+    @Test
+    void applyCatalogRefreshStampWithNoOtherCatalogDataIsStillStored() {
+        RetailerProductEntity rp = sku("1234567");
+        rp.applyCatalog(null, null, null, null, null, REFRESHED);
+        em.persist(rp);
+        em.flush();
+
+        Object stored = em.createNativeQuery("select catalog_refreshed_at is not null from retailer_product where id = :id")
+                .setParameter("id", rp.getId()).getSingleResult();
+
+        assertThat(stored).isEqualTo(true);
+    }
+
+    @Test
+    void applyCatalogOnPersistedEntityWritesRefreshStampOnDirtyCheckingFlush() {
+        RetailerProductEntity rp = sku("1234567");
+        em.persist(rp);
+        em.flush();
+        em.clear();
+
+        RetailerProductEntity managed = em.find(RetailerProductEntity.class, rp.getId());
+        managed.applyCatalog("n", "b", new BigDecimal("0.250"), "KG", new BigDecimal("0.2500"), REFRESHED);
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(RetailerProductEntity.class, rp.getId()).getCatalogRefreshedAt()).isEqualTo(REFRESHED);
+    }
+
+    @Test
+    void applyCatalogDoesNotTouchCreatedAt() {
+        RetailerProductEntity rp = sku("1234567");
+        em.persist(rp);
+        em.flush();
+        em.clear();
+        RetailerProductEntity managed = em.find(RetailerProductEntity.class, rp.getId());
+        Instant createdBefore = managed.getCreatedAt();
+
+        managed.applyCatalog("n", "b", null, null, null, REFRESHED.minus(3650, ChronoUnit.DAYS));
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(RetailerProductEntity.class, rp.getId()).getCreatedAt()).isEqualTo(createdBefore);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"1234567", "1234567890123", "0001234", "AB-12 xyz", "0"})
     void externalIdIsAnOpaqueStringAndNeverReformatted(String externalId) {
