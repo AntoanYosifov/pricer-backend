@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.price;
+package com.antdevrealm.pricer_backend.price.model;
 
 public enum PriceObservationStatus {
     OK,

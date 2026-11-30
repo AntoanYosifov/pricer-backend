@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.catalog;
+package com.antdevrealm.pricer_backend.catalog.model;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
 import com.antdevrealm.pricer_backend.TestcontainersConfiguration;

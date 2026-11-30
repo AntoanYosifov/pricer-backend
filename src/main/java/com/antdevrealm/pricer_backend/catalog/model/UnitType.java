@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.catalog;
+package com.antdevrealm.pricer_backend.catalog.model;
 
 /**
  * What "per unit" means for a product: €/kg, €/l or €/piece.

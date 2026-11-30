@@ -1,15 +1,15 @@
-package com.antdevrealm.pricer_backend.price;
+package com.antdevrealm.pricer_backend.price.model;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
 import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
-import com.antdevrealm.pricer_backend.catalog.CategoryEntity;
-import com.antdevrealm.pricer_backend.catalog.OutletEntity;
-import com.antdevrealm.pricer_backend.catalog.ProductEntity;
-import com.antdevrealm.pricer_backend.catalog.RetailerEntity;
-import com.antdevrealm.pricer_backend.catalog.RetailerProductEntity;
-import com.antdevrealm.pricer_backend.catalog.UnitType;
-import com.antdevrealm.pricer_backend.ingestion.IngestionRunEntity;
-import com.antdevrealm.pricer_backend.ingestion.IngestionRunKind;
+import com.antdevrealm.pricer_backend.catalog.model.CategoryEntity;
+import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
+import com.antdevrealm.pricer_backend.catalog.model.ProductEntity;
+import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.model.RetailerProductEntity;
+import com.antdevrealm.pricer_backend.catalog.model.UnitType;
+import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunEntity;
+import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunKind;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import org.hibernate.Hibernate;
@@ -209,7 +209,7 @@ class PriceObservationEntityTest {
         insert(okRow());
 
         assertThatThrownBy(() -> em.createQuery(
-                "update com.antdevrealm.pricer_backend.price.PriceObservationEntity p set p.price = 0").executeUpdate())
+                "update PriceObservationEntity p set p.price = 0").executeUpdate())
                 .isInstanceOf(RuntimeException.class);
 
         BigDecimal stored = jdbc.queryForObject("select price from price_observation", BigDecimal.class);

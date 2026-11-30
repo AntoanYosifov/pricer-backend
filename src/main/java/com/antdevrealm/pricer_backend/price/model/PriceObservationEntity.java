@@ -1,7 +1,7 @@
-package com.antdevrealm.pricer_backend.price;
+package com.antdevrealm.pricer_backend.price.model;
 
-import com.antdevrealm.pricer_backend.catalog.OutletEntity;
-import com.antdevrealm.pricer_backend.catalog.RetailerProductEntity;
+import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
+import com.antdevrealm.pricer_backend.catalog.model.RetailerProductEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

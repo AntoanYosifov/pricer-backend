@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.catalog;
+package com.antdevrealm.pricer_backend.catalog.model;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.Generated;

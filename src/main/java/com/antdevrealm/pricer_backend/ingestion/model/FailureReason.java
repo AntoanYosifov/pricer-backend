@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion;
+package com.antdevrealm.pricer_backend.ingestion.model;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;

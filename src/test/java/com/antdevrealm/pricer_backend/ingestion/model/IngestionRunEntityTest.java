@@ -1,8 +1,8 @@
-package com.antdevrealm.pricer_backend.ingestion;
+package com.antdevrealm.pricer_backend.ingestion.model;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
 import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
-import com.antdevrealm.pricer_backend.catalog.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import org.hibernate.Hibernate;

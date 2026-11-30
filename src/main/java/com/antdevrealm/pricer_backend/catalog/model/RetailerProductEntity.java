@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.catalog;
+package com.antdevrealm.pricer_backend.catalog.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
