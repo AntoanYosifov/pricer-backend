@@ -90,7 +90,7 @@ class RetailerProductEntityTest {
         assertThat(loaded.getPackUnit()).isNull();
         assertThat(loaded.getBaseFactor()).isNull();
         assertThat(loaded.getCatalogRefreshedAt()).isNull();
-        assertThat(loaded.getCreatedAt()).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
+        EntityMappingAssertions.assertStampedWithTransactionNow(em, loaded.getCreatedAt());
     }
 
     @Test

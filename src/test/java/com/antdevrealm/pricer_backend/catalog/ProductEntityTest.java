@@ -13,13 +13,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.within;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -105,7 +101,7 @@ class ProductEntityTest {
         assertThat(loaded.getName()).isEqualTo("Vollmilch 3,5%");
         assertThat(loaded.getUnitType()).isEqualTo(UnitType.VOLUME);
         assertThat(loaded.getEan()).isEqualTo("9001234567890");
-        assertThat(loaded.getCreatedAt()).isCloseTo(Instant.now(), within(5, ChronoUnit.MINUTES));
+        EntityMappingAssertions.assertStampedWithTransactionNow(em, loaded.getCreatedAt());
     }
 
     @Test
