@@ -2,6 +2,8 @@
 # PreToolUse guard for the `critic` subagent: Bash may only run read-only git/gh commands.
 # Exit 0 = allow, exit 2 = block (stderr is shown to the agent).
 set -euo pipefail
+# A hook that errors with any code but 2 lets the tool call through, so fail closed.
+trap 'echo "critic: guard error, blocking." >&2; exit 2' ERR
 
 cmd=$(jq -r '.tool_input.command // ""')
 
