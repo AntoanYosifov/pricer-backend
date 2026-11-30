@@ -1,0 +1,153 @@
+package com.antdevrealm.pricer_backend.catalog.seed;
+
+import com.antdevrealm.pricer_backend.catalog.model.UnitType;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SeedFileReaderTest {
+
+    private final SeedFileReader reader = new SeedFileReader();
+
+    private static final String VALID = """
+            retailers:
+              - code: spar
+                name: SPAR
+                website_url: https://www.spar.at
+                outlets:
+                  - external_code: "8999"
+                    name: SPAR national
+                    is_default: true
+            products:
+              - slug: gouda
+                name: Gouda
+                unit_type: WEIGHT
+                category: kaese
+                retailers:
+                  spar:
+                    external_id: "%s"
+                    url: https://www.spar.at/x
+            """;
+
+    private SeedFile read(String yaml) {
+        return reader.read(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), "test.yaml");
+    }
+
+    @Test
+    void realSeedFileParses() throws IOException {
+        SeedFile file;
+        try (InputStream in = getClass().getResourceAsStream("/seed/products.yaml")) {
+            assertThat(in).as("seed/products.yaml on the classpath").isNotNull();
+            file = reader.read(in, "products.yaml");
+        }
+
+        assertThat(file.retailers()).extracting(SeedFile.Retailer::code).containsExactly("spar");
+        assertThat(file.retailers().getFirst().outlets())
+                .singleElement()
+                .satisfies(o -> {
+                    assertThat(o.externalCode()).isEqualTo("8999");
+                    assertThat(o.isDefault()).isTrue();
+                });
+        assertThat(file.products()).isNotEmpty();
+        assertThat(file.products())
+                .filteredOn(p -> p.slug().equals("gouda-geschnitten"))
+                .singleElement()
+                .satisfies(p -> assertThat(p.retailers().get("spar").externalId()).isEqualTo("1407969"));
+    }
+
+    @Test
+    void mapsSnakeCaseKeysOntoTheRecords() {
+        SeedFile file = read(VALID.formatted("1407969"));
+
+        SeedFile.Retailer spar = file.retailers().getFirst();
+        assertThat(spar.websiteUrl()).isEqualTo("https://www.spar.at");
+        SeedFile.Product gouda = file.products().getFirst();
+        assertThat(gouda.unitType()).isEqualTo(UnitType.WEIGHT);
+        assertThat(gouda.retailers().get("spar").url()).isEqualTo("https://www.spar.at/x");
+    }
+
+    @Test
+    void keepsExternalIdExactlyAsWritten() {
+        assertThat(read(VALID.formatted("0001407969")).products().getFirst().retailers().get("spar").externalId())
+                .isEqualTo("0001407969");
+        assertThat(read(VALID.formatted("2020001016297")).products().getFirst().retailers().get("spar").externalId())
+                .isEqualTo("2020001016297");
+    }
+
+    @Test
+    void rejectsAnUnquotedNumberForExternalId() {
+        String yaml = VALID.formatted("x").replace("\"x\"", "1407969");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml")
+                .hasMessageContaining("Cannot coerce Integer")
+                .hasMessageContaining("external_id");
+    }
+
+    @Test
+    void rejectsAQuotedStringForIsDefault() {
+        String yaml = VALID.formatted("1").replace("is_default: true", "is_default: \"true\"");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("Cannot coerce String")
+                .hasMessageContaining("is_default");
+    }
+
+    @Test
+    void rejectsAnUnknownKey() {
+        String yaml = VALID.formatted("1").replace("url: https://www.spar.at/x", "ur1: https://www.spar.at/x");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("Unrecognized property \"ur1\"");
+    }
+
+    @Test
+    void rejectsAnUnknownUnitType() {
+        String yaml = VALID.formatted("1").replace("unit_type: WEIGHT", "unit_type: weight");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("\"weight\"")
+                .hasMessageContaining("unit_type");
+    }
+
+    @Test
+    void rejectsADuplicateKey() {
+        String yaml = VALID.formatted("1").replace("name: Gouda", "name: Gouda\n    name: Edamer");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("Duplicate Object property \"name\"");
+    }
+
+    @Test
+    void rejectsAnEmptyFile() {
+        assertThatThrownBy(() -> read(""))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml")
+                .hasMessageContaining("No content");
+    }
+
+    @Test
+    void rejectsAFileThatIsOnlyADocumentMarker() {
+        assertThatThrownBy(() -> read("---\n"))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessage("Seed file test.yaml is empty");
+    }
+
+    @Test
+    void leavesAMissingFieldAsNullForTheValidator() {
+        String yaml = VALID.formatted("1").replace("    category: kaese\n", "");
+
+        assertThat(read(yaml).products().getFirst().category()).isNull();
+    }
+}
