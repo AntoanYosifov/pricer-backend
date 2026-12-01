@@ -11,8 +11,8 @@
     ],
     "deny": [
       "Bash(git push *)",
-      "Bash(git commit --amend*)",
-      "Bash(git commit * --amend*)",
+      "Bash(git commit --am*)",
+      "Bash(git commit * --am*)",
       "Bash(git reset --hard *)",
       "Bash(git clean *)",
       "Bash(rm -rf *)",
