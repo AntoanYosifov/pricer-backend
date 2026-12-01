@@ -1,0 +1,36 @@
+retailers:
+  - code: spar
+    name: SPAR
+    website_url: https://www.spar.at
+    outlets:
+      - external_code: "8999"
+        name: SPAR national
+        is_default: true
+
+products:
+  - slug: gouda
+    name: Gouda
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "1111111"
+        url: https://www.spar.at/gouda
+
+  - slug: edamer
+    name: Edamer
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "2222222"
+        url: https://www.spar.at/edamer
+
+  - slug: emmentaler
+    name: Emmentaler
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "3333333"
+        url: https://www.spar.at/emmentaler

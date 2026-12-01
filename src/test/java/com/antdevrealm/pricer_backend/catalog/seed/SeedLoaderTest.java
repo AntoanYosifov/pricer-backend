@@ -173,4 +173,219 @@ class SeedLoaderTest {
         assertThat(count("retailer_product")).isEqualTo(count("product")).isPositive();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outlet WHERE is_default", Integer.class)).isOne();
     }
+
+    // ---- adversarial additions (qa-tester, issue #14) ----
+
+    @Test
+    void realSeedFileReloadWritesNothing() {
+        loader.load(new ClassPathResource("seed/products.yaml"));
+        Map<String, String> before = rowVersions();
+
+        loader.load(new ClassPathResource("seed/products.yaml"));
+
+        assertThat(rowVersions()).isEqualTo(before);
+    }
+
+    @Test
+    void reloadWithAnUnchangedFileLogsNoRemovalWarning(CapturedOutput output) {
+        load("initial.yaml");
+
+        load("initial.yaml");
+
+        assertThat(output.getOut()).doesNotContain("is in the database but not in");
+    }
+
+    @Test
+    void unitTypeFailureRollsBackOverwritesMadeBeforeItWasDetected() {
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+
+        assertThatThrownBy(() -> load("rollback-after-writes.yaml"))
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("product 'bananen'")
+                .hasMessageContaining("PIECE")
+                .hasMessageContaining("WEIGHT");
+
+        assertThat(rowVersions()).as("no row added, none touched").isEqualTo(before);
+        assertThat(jdbc.queryForMap("SELECT name, website_url FROM retailer"))
+                .containsEntry("name", "SPAR").containsEntry("website_url", "https://www.spar.at");
+        assertThat(jdbc.queryForObject("SELECT name FROM product WHERE slug = 'butter'", String.class))
+                .isEqualTo("Butter");
+        assertThat(jdbc.queryForObject("SELECT url FROM retailer_product WHERE external_id = '2020001016297'",
+                String.class)).isEqualTo("https://www.spar.at/butter");
+        assertThat(count("category")).isEqualTo(2);
+    }
+
+    @Test
+    void invalidFileOverExistingDataLeavesTheDatabaseUntouched() {
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+
+        assertThatThrownBy(() -> load("invalid-over-existing.yaml"))
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("product 'Bad_Slug'");
+
+        assertThat(rowVersions()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT name FROM retailer", String.class)).isEqualTo("SPAR");
+    }
+
+    @Test
+    void productsSharingANewCategoryCreateItOnce() {
+        load("shared-category.yaml");
+
+        assertThat(jdbc.queryForList("SELECT slug, name FROM category"))
+                .extracting(r -> r.get("slug"), r -> r.get("name"))
+                .containsExactly(tuple("kaese", "kaese"));
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM product p JOIN category c ON c.id = p.category_id
+                WHERE c.slug = 'kaese'""", Integer.class)).isEqualTo(3);
+
+        Map<String, String> before = rowVersions();
+        load("shared-category.yaml");
+        assertThat(rowVersions()).isEqualTo(before);
+    }
+
+    @Test
+    void externalIdsWithLeadingZerosAreStoredVerbatimAndStayDistinct() {
+        load("leading-zeros.yaml");
+
+        assertThat(jdbc.queryForList("SELECT external_id FROM retailer_product ORDER BY external_id", String.class))
+                .containsExactlyInAnyOrder("1407969", "0001407969", "0000000000000", "1e5");
+        assertThat(jdbc.queryForObject(
+                "SELECT p.slug FROM retailer_product rp JOIN product p ON p.id = rp.product_id "
+                        + "WHERE rp.external_id = '0001407969'", String.class)).isEqualTo("zero-padded");
+
+        Map<String, String> before = rowVersions();
+        load("leading-zeros.yaml");
+        assertThat(rowVersions()).as("reload must match on the verbatim string, not create twins").isEqualTo(before);
+    }
+
+    @Test
+    void swappingTwoExternalIdsBetweenProductsRemapsInPlace() {
+        load("initial.yaml");
+        Map<String, String> idsBefore = jdbc.queryForList("SELECT id::text AS id, external_id FROM retailer_product")
+                .stream().collect(Collectors.toMap(r -> (String) r.get("external_id"), r -> (String) r.get("id")));
+
+        load("swapped.yaml");
+
+        assertThat(count("retailer_product")).isEqualTo(2);
+        assertThat(jdbc.queryForList("""
+                SELECT rp.id::text AS id, rp.external_id, p.slug
+                FROM retailer_product rp JOIN product p ON p.id = rp.product_id ORDER BY p.slug"""))
+                .extracting(r -> r.get("external_id"), r -> r.get("slug"), r -> r.get("id"))
+                .containsExactly(
+                        tuple("2020001016297", "bananen", idsBefore.get("2020001016297")),
+                        tuple("6942526", "butter", idsBefore.get("6942526")));
+    }
+
+    @Test
+    void overwriteKeepsCatalogFilledColumnsAndCreatedAt() {
+        load("initial.yaml");
+        jdbc.update("""
+                UPDATE retailer_product SET name = 'Teebutter', brand = 'S-BUDGET', pack_size = 0.250,
+                    pack_unit = 'KG', base_factor = 0.2500, catalog_refreshed_at = now()
+                WHERE external_id = '2020001016297'""");
+        jdbc.update("UPDATE product SET ean = '9000000000001' WHERE slug = 'butter'");
+        Map<String, Object> rpBefore = jdbc.queryForMap(
+                "SELECT name, brand, pack_size, pack_unit, base_factor, catalog_refreshed_at, created_at "
+                        + "FROM retailer_product WHERE external_id = '2020001016297'");
+        Map<String, Object> productBefore = jdbc.queryForMap("SELECT created_at FROM product WHERE slug = 'butter'");
+        Map<String, Object> retailerBefore = jdbc.queryForMap("SELECT created_at FROM retailer");
+
+        load("changed.yaml");
+
+        assertThat(jdbc.queryForMap(
+                "SELECT name, brand, pack_size, pack_unit, base_factor, catalog_refreshed_at, created_at "
+                        + "FROM retailer_product WHERE external_id = '2020001016297'"))
+                .as("only url/product are YAML-owned; the catalog refresh owns the rest")
+                .isEqualTo(rpBefore);
+        assertThat(jdbc.queryForObject("SELECT url FROM retailer_product WHERE external_id = '2020001016297'",
+                String.class)).isEqualTo("https://www.spar.at/teebutter");
+        assertThat(jdbc.queryForObject("SELECT ean FROM product WHERE slug = 'butter'", String.class))
+                .isEqualTo("9000000000001");
+        assertThat(jdbc.queryForMap("SELECT created_at FROM product WHERE slug = 'butter'")).isEqualTo(productBefore);
+        assertThat(jdbc.queryForMap("SELECT created_at FROM retailer")).isEqualTo(retailerBefore);
+    }
+
+    @Test
+    void anExistingCategoryNameIsNotOverwrittenOnReload() {
+        load("initial.yaml");
+        jdbc.update("UPDATE category SET name = 'Butter und Fette' WHERE slug = 'butter'");
+
+        load("initial.yaml");
+
+        assertThat(jdbc.queryForObject("SELECT name FROM category WHERE slug = 'butter'", String.class))
+                .isEqualTo("Butter und Fette");
+    }
+
+    @Test
+    void anOutletRemovedFromTheYamlIsKept() {
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+
+        load("outlet-removed.yaml");
+
+        assertThat(rowVersions()).isEqualTo(before);
+        assertThat(jdbc.queryForList("SELECT external_code FROM outlet ORDER BY external_code", String.class))
+                .containsExactly("1234", "8999");
+    }
+
+    @Test
+    void aRetailerProductDroppedFromAKeptProductIsKeptAndLogged(CapturedOutput output) {
+        load("initial.yaml");
+
+        load("listing-moved-to-other-retailer.yaml");
+
+        assertThat(jdbc.queryForObject("""
+                SELECT p.slug FROM retailer_product rp JOIN retailer r ON r.id = rp.retailer_id
+                JOIN product p ON p.id = rp.product_id
+                WHERE r.code = 'spar' AND rp.external_id = '2020001016297'""", String.class))
+                .as("the old spar listing keeps its row and its product").isEqualTo("butter");
+        assertThat(jdbc.queryForObject("""
+                SELECT p.slug FROM retailer_product rp JOIN retailer r ON r.id = rp.retailer_id
+                JOIN product p ON p.id = rp.product_id
+                WHERE r.code = 'billa' AND rp.external_id = 'B-1'""", String.class)).isEqualTo("butter");
+        assertThat(output.getOut())
+                .contains("Retailer product (spar, 2020001016297) is in the database but not in the seed")
+                .doesNotContain("Product 'butter' is in the database but not in");
+    }
+
+    @Test
+    void aRetailerRemovedFromTheYamlKeepsItsRowsAndEveryRemovedEntryIsLogged(CapturedOutput output) {
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+
+        load("other-retailer-only.yaml");
+
+        assertThat(rowVersions()).as("every pre-existing row untouched").containsAllEntriesOf(before);
+        assertThat(jdbc.queryForList("SELECT code FROM retailer ORDER BY code", String.class))
+                .containsExactly("billa", "spar");
+        assertThat(output.getOut())
+                .contains("Product 'butter' is in the database but not in")
+                .contains("Product 'bananen' is in the database but not in")
+                .contains("Retailer product (spar, 2020001016297) is in the database but not in the seed")
+                .contains("Retailer product (spar, 6942526) is in the database but not in the seed");
+    }
+
+    @Test
+    void movingTheDefaultToANewOutletNeverLeavesTwoDefaults() {
+        load("initial.yaml");
+
+        try {
+            load("default-outlet-moved.yaml");
+        } catch (RuntimeException expectedOrNot) {
+            // whether this fails loudly or creates 5555 as non-default is a spec question; the invariant is not
+        }
+
+        assertThat(jdbc.queryForList("SELECT external_code FROM outlet WHERE is_default", String.class))
+                .containsExactly("8999");
+    }
+
+    @Test
+    void aMissingSeedResourceFailsNamingTheResourceAndWritesNothing() {
+        assertThatThrownBy(() -> load("does-not-exist.yaml"))
+                .hasMessageContaining("does-not-exist.yaml");
+
+        SEED_TABLES.forEach(t -> assertThat(count(t)).as(t).isZero());
+    }
 }

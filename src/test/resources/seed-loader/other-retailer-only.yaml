@@ -1,0 +1,18 @@
+retailers:
+  - code: billa
+    name: BILLA
+    website_url: https://www.billa.at
+    outlets:
+      - external_code: "online"
+        name: BILLA online
+        is_default: true
+
+products:
+  - slug: kaese
+    name: Käse
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      billa:
+        external_id: "B-1"
+        url: https://www.billa.at/kaese

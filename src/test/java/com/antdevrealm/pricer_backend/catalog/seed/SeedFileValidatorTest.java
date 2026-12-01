@@ -2,6 +2,8 @@ package com.antdevrealm.pricer_backend.catalog.seed;
 
 import com.antdevrealm.pricer_backend.catalog.model.UnitType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -203,5 +206,105 @@ class SeedFileValidatorTest {
     void reportsEveryErrorAtOnce() {
         assertInvalid(file(product("Bad Slug", "ok", "1"), product("ok", "Bad Category", "1")),
                 "slug must be lowercase ASCII", "category 'Bad Category'", "duplicate (spar, 1)");
+    }
+
+    // ---- adversarial additions (qa-tester, issue #14) ----
+
+    @ParameterizedTest
+    @ValueSource(strings = {"butter\n", "Butter", "BUTTER", "but ter", "but_ter", "but.ter", "butter!", "käse",
+            "butter ", "бутер", "butter/x", "../etc", "ｂｕｔｔｅｒ", "butter\r\n", "٣"})
+    void rejectsAProductSlugOutsideLowercaseAsciiDigitsAndDash(String slug) {
+        assertInvalid(file(product(slug, "ok", "1")), "slug must be lowercase ASCII");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"butter\n", "Butter", "but ter", "but_ter", "käse", "butter ", "ｂｕｔｔｅｒ", "٣"})
+    void rejectsACategorySlugOutsideLowercaseAsciiDigitsAndDash(String category) {
+        assertInvalid(file(product("ok", category, "1")), "product 'ok'", "category");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"butter", "a", "0", "007", "a-b-c", "milch-3-5", "-", "1-1"})
+    void acceptsLowercaseAsciiDigitsAndDashSlugs(String slug) {
+        assertThatCode(() -> validator.validate(file(product(slug, slug, "1")), "test.yaml"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsAnEmptyProductSlugAsMissing() {
+        assertInvalid(file(product("", "x", "1")), "products[0]: missing slug");
+    }
+
+    @Test
+    void rejectsABlankCategoryAsMissing() {
+        assertInvalid(file(product("a", " ", "1")), "product 'a': missing category");
+    }
+
+    @Test
+    void anExternalIdIsOnlyUniquePerRetailer() {
+        SeedFile.Retailer billa = new SeedFile.Retailer("billa", "BILLA", "https://www.billa.at",
+                List.of(outlet("online", true)));
+        SeedFile.Product onBilla = new SeedFile.Product("b", "B", UnitType.WEIGHT, "x",
+                Map.of("billa", new SeedFile.Listing("1407969", "https://www.billa.at/b")));
+
+        assertThatCode(() -> validator.validate(
+                file(List.of(spar(outlet("8999", true)), billa), product("a", "x", "1407969"), onBilla), "test.yaml"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void oneDefaultOutletPerRetailerIsNotOneDefaultOutletOverall() {
+        SeedFile.Retailer billa = new SeedFile.Retailer("billa", "BILLA", "https://www.billa.at",
+                List.of(outlet("online", true)));
+
+        assertThatCode(() -> validator.validate(
+                file(List.of(spar(outlet("8999", true)), billa), product("a", "x", "1")), "test.yaml"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void retailerCodeMatchingIsCaseSensitive() {
+        SeedFile.Product upper = new SeedFile.Product("a", "A", UnitType.WEIGHT, "x",
+                Map.of("SPAR", new SeedFile.Listing("1", "https://www.spar.at/x")));
+
+        assertInvalid(file(upper), "product 'a' retailer 'SPAR'", "not declared under retailers");
+    }
+
+    @Test
+    void doesNotMutateTheFileItValidates() {
+        SeedFile file = file(product("Bad Slug", "ok", "1"));
+        List<SeedFile.Product> productsBefore = List.copyOf(file.products());
+
+        assertThatThrownBy(() -> validator.validate(file, "test.yaml")).isExactlyInstanceOf(InvalidSeedException.class);
+
+        assertThat(file.products()).isEqualTo(productsBefore);
+    }
+
+    @Test
+    void validatingTwiceGivesTheSameVerdict() {
+        SeedFile bad = file(product("a", "x", "1"), product("b", "x", "1"));
+
+        assertInvalid(bad, "duplicate (spar, 1)");
+        assertInvalid(bad, "duplicate (spar, 1)");
+    }
+
+    @Test
+    void rejectsAFileOfOnlyNullEntriesWithoutANullPointerException() {
+        List<SeedFile.Retailer> retailers = new ArrayList<>();
+        retailers.add(null);
+        List<SeedFile.Product> products = new ArrayList<>();
+        products.add(null);
+
+        assertInvalid(new SeedFile(retailers, products), "retailers[0]: empty entry", "products[0]: empty entry");
+    }
+
+    @Test
+    void rejectsANullOutletEntryWithoutANullPointerException() {
+        List<SeedFile.Outlet> outlets = new ArrayList<>();
+        outlets.add(null);
+        outlets.add(outlet("8999", true));
+
+        assertInvalid(file(List.of(spar(outlets.toArray(new SeedFile.Outlet[0]))), product("a", "x", "1")),
+                "outlets[0]: empty entry");
     }
 }

@@ -1,0 +1,27 @@
+retailers:
+  - code: spar
+    name: SPAR OVERWRITTEN
+    website_url: https://www.spar.at/overwritten
+    outlets:
+      - external_code: "8999"
+        name: SPAR national overwritten
+        is_default: true
+
+products:
+  - slug: butter
+    name: Butter overwritten
+    unit_type: WEIGHT
+    category: butter
+    retailers:
+      spar:
+        external_id: "2020001016297"
+        url: https://www.spar.at/overwritten
+
+  - slug: Bad_Slug
+    name: Bad
+    unit_type: WEIGHT
+    category: obst
+    retailers:
+      spar:
+        external_id: "9999999"
+        url: https://www.spar.at/bad

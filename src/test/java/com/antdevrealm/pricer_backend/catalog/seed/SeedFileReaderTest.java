@@ -2,6 +2,8 @@ package com.antdevrealm.pricer_backend.catalog.seed;
 
 import com.antdevrealm.pricer_backend.catalog.model.UnitType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -149,5 +151,142 @@ class SeedFileReaderTest {
         String yaml = VALID.formatted("1").replace("    category: kaese\n", "");
 
         assertThat(read(yaml).products().getFirst().category()).isNull();
+    }
+
+    // ---- adversarial additions (qa-tester, issue #14) ----
+
+    // Not every number-looking scalar is a YAML number (Jackson keeps "007" a string). The data-safety
+    // floor: either the file is rejected, or the id comes out exactly as written.
+    @ParameterizedTest
+    @ValueSource(strings = {"0001407969", "0x1F", "007", "1_000", "+1", ".5", "0o17", "1407969", "1e5", "1.5", "true"})
+    void anUnquotedNumberLookingExternalIdIsEitherRejectedOrKeptVerbatim(String scalar) {
+        String yaml = VALID.formatted("x").replace("\"x\"", scalar);
+
+        try {
+            assertThat(read(yaml).products().getFirst().retailers().get("spar").externalId())
+                    .as("unquoted external_id: %s", scalar).isEqualTo(scalar);
+        } catch (InvalidSeedException rejected) {
+            assertThat(rejected).hasMessageContaining("external_id");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1407969", "1e5", "1.5", "true", "2020001016297"})
+    void rejectsAnUnquotedScalarThatIsUnambiguouslyANumberOrBooleanForExternalId(String scalar) {
+        String yaml = VALID.formatted("x").replace("\"x\"", scalar);
+
+        assertThatThrownBy(() -> read(yaml))
+                .as("unquoted external_id: %s", scalar)
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml")
+                .hasMessageContaining("external_id");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1407969 ", " 1407969", "0001407969", "1e5", "true", "null", "~", "12 "})
+    void keepsAQuotedExternalIdVerbatimIncludingWhitespaceAndLookalikes(String id) {
+        assertThat(read(VALID.formatted(id)).products().getFirst().retailers().get("spar").externalId())
+                .isEqualTo(id);
+    }
+
+    @Test
+    void readsSingleQuotedExternalIdVerbatim() {
+        String yaml = VALID.formatted("x").replace("\"x\"", "'0001407969'");
+
+        assertThat(read(yaml).products().getFirst().retailers().get("spar").externalId()).isEqualTo("0001407969");
+    }
+
+    @Test
+    void readsAWindowsLineEndingFileTheSameAsAUnixOne() {
+        SeedFile unix = read(VALID.formatted("0001407969"));
+        SeedFile windows = read(VALID.formatted("0001407969").replace("\n", "\r\n"));
+
+        assertThat(windows).isEqualTo(unix);
+    }
+
+    @Test
+    void readsNonAsciiNamesWithoutMangling() {
+        String yaml = VALID.formatted("1").replace("name: Gouda", "name: Käse Österreich — 3,5% ß");
+
+        assertThat(read(yaml).products().getFirst().name()).isEqualTo("Käse Österreich — 3,5% ß");
+    }
+
+    @Test
+    void readsANullExternalIdAsNullForTheValidator() {
+        String yaml = VALID.formatted("x").replace("external_id: \"x\"", "external_id:");
+
+        assertThat(read(yaml).products().getFirst().retailers().get("spar").externalId()).isNull();
+    }
+
+    @Test
+    void rejectsADuplicateRetailerListingKeyInsteadOfLettingTheLastOneWin() {
+        String yaml = VALID.formatted("1")
+                + "      spar:\n        external_id: \"2\"\n        url: https://www.spar.at/y\n";
+
+        assertThatThrownBy(() -> read(yaml))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml")
+                .hasMessageContaining("Duplicate");
+    }
+
+    @Test
+    void rejectsMalformedYamlNamingTheFile() {
+        assertThatThrownBy(() -> read("retailers: [unclosed\nproducts: {"))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml");
+    }
+
+    @Test
+    void rejectsAScalarWhereAListIsExpected() {
+        assertThatThrownBy(() -> read("retailers: spar\nproducts: butter\n"))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml");
+    }
+
+    @Test
+    void rejectsATopLevelListInsteadOfAMapping() {
+        assertThatThrownBy(() -> read("- retailers\n- products\n"))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("test.yaml");
+    }
+
+    @Test
+    void rejectsAnUnknownTopLevelKey() {
+        assertThatThrownBy(() -> read(VALID.formatted("1") + "extra: 1\n"))
+                .isInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("Unrecognized property \"extra\"");
+    }
+
+    @Test
+    void rejectsAStreamThatFailsMidReadNamingTheFile() {
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("disk gone");
+            }
+        };
+
+        assertThatThrownBy(() -> reader.read(broken, "test.yaml"))
+                .hasMessageContaining("test.yaml");
+    }
+
+    @Test
+    void unquotedOutletExternalCodeNeverSilentlyLosesItsLeadingZero() {
+        String yaml = VALID.formatted("1").replace("external_code: \"8999\"", "external_code: 08999");
+
+        try {
+            String code = read(yaml).retailers().getFirst().outlets().getFirst().externalCode();
+            assertThat(code).isEqualTo("08999");
+        } catch (InvalidSeedException rejected) {
+            assertThat(rejected).hasMessageContaining("external_code");
+        }
+    }
+
+    @Test
+    void theSourceNameDoesNotLeakIntoTheParsedContent() {
+        byte[] bytes = VALID.formatted("1").getBytes(StandardCharsets.UTF_8);
+
+        assertThat(reader.read(new ByteArrayInputStream(bytes), "a.yaml"))
+                .isEqualTo(reader.read(new ByteArrayInputStream(bytes), "b.yaml"));
     }
 }
