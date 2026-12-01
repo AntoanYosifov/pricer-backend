@@ -12,7 +12,7 @@ class SeedFileValidator {
 
     private static final Pattern SLUG = Pattern.compile("[a-z0-9-]+");
     // Rejected, never trimmed: external_id is stored exactly as written.
-    private static final Pattern WHITESPACE = Pattern.compile("\\s");
+    private static final Pattern WHITESPACE = Pattern.compile("\\s", Pattern.UNICODE_CHARACTER_CLASS);
 
     void validate(SeedFile file, String source) {
         List<String> errors = new ArrayList<>();
