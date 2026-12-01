@@ -119,14 +119,16 @@ class SeedFileValidator {
             errors.add(product + ": at least one retailer listing is required");
             return;
         }
-        listings.forEach((code, listing) -> {
+        for (Map.Entry<String, SeedFile.Listing> entry : listings.entrySet()) {
+            String code = entry.getKey();
+            SeedFile.Listing listing = entry.getValue();
             String label = product + " retailer '" + code + "'";
             if (!retailerCodes.contains(code)) {
                 errors.add(label + ": retailer code is not declared under retailers");
             }
             if (listing == null) {
                 errors.add(label + ": empty entry");
-                return;
+                continue;
             }
             if (require(listing.externalId(), "external_id", label, errors)) {
                 if (WHITESPACE.matcher(listing.externalId()).find()) {
@@ -139,7 +141,7 @@ class SeedFileValidator {
                 }
             }
             require(listing.url(), "url", label, errors);
-        });
+        }
     }
 
     private static boolean require(String value, String field, String label, List<String> errors) {
