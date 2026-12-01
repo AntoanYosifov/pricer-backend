@@ -5,7 +5,9 @@
     ],
     "ask": [
       "Edit(./src/main/resources/db/migration/**)",
-      "Bash(gh issue create *)"
+      "Bash(gh issue create *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)"
     ],
     "deny": [
       "Bash(git push *)",
