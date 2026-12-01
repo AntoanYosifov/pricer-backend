@@ -1,0 +1,30 @@
+retailers:
+  - code: spar
+    name: SPAR
+    website_url: https://www.spar.at
+    outlets:
+      - external_code: "8999"
+        name: SPAR national
+        is_default: true
+      - external_code: "1234"
+        name: SPAR Wien
+        is_default: false
+
+products:
+  - slug: butter
+    name: Butter
+    unit_type: WEIGHT
+    category: butter
+    retailers:
+      spar:
+        external_id: "2020001016297"
+        url: https://www.spar.at/butter
+
+  - slug: bananen
+    name: Bananen
+    unit_type: WEIGHT
+    category: obst
+    retailers:
+      spar:
+        external_id: "6942526"
+        url: https://www.spar.at/bananen

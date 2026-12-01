@@ -1,0 +1,27 @@
+retailers:
+  - code: spar
+    name: SPAR
+    website_url: https://www.spar.at
+    outlets:
+      - external_code: "8999"
+        name: SPAR national
+        is_default: true
+
+products:
+  - slug: eier
+    name: Eier
+    unit_type: PIECE
+    category: eier
+    retailers:
+      spar:
+        external_id: "2020002939328"
+        url: https://www.spar.at/eier
+
+  - slug: eier
+    name: Eier nochmal
+    unit_type: PIECE
+    category: eier
+    retailers:
+      spar:
+        external_id: "2020002939329"
+        url: https://www.spar.at/eier2

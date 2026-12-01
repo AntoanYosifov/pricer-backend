@@ -1,0 +1,39 @@
+retailers:
+  - code: spar
+    name: SPAR Österreich
+    website_url: https://www.spar.at/neu
+    outlets:
+      - external_code: "8999"
+        name: SPAR Österreich national
+        is_default: false
+      - external_code: "1234"
+        name: SPAR Wien
+        is_default: true
+
+products:
+  - slug: butter
+    name: Teebutter
+    unit_type: WEIGHT
+    category: milchprodukte
+    retailers:
+      spar:
+        external_id: "2020001016297"
+        url: https://www.spar.at/teebutter
+
+  - slug: bananen
+    name: Bananen
+    unit_type: WEIGHT
+    category: obst
+    retailers:
+      spar:
+        external_id: "1111111"
+        url: https://www.spar.at/bananen-neu
+
+  - slug: bio-bananen
+    name: Bio-Bananen
+    unit_type: WEIGHT
+    category: obst
+    retailers:
+      spar:
+        external_id: "6942526"
+        url: https://www.spar.at/bananen
