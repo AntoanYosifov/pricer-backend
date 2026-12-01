@@ -103,6 +103,18 @@ class SeedFileReaderTest {
                 .hasMessageContaining("is_default");
     }
 
+    // Jackson otherwise maps a number to the enum constant at that ordinal: 0 would load as WEIGHT.
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1", "2", "\"0\"", "\"2\""})
+    void rejectsAnOrdinalForUnitType(String scalar) {
+        String yaml = VALID.formatted("1").replace("unit_type: WEIGHT", "unit_type: " + scalar);
+
+        assertThatThrownBy(() -> read(yaml))
+                .as("unit_type: %s", scalar)
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("unit_type");
+    }
+
     @Test
     void rejectsANumberForIsDefault() {
         String yaml = VALID.formatted("1").replace("is_default: true", "is_default: 1");
