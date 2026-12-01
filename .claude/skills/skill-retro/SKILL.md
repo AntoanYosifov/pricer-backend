@@ -51,4 +51,4 @@ A short table: finding → evidence (where it happened) → proposed fix. Recomm
 
 ## 6. Close
 
-List what changed (files) and suggest a commit message: `chore(skills): <what changed>`. Never commit. If nothing passed the gate, say "no changes". That's a valid outcome.
+List what changed (files) and commit it as `chore(skills): <what changed>` (CLAUDE.md → Working Style). If nothing passed the gate, say "no changes". That's a valid outcome.
