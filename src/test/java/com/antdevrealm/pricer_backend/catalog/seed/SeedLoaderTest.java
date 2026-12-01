@@ -192,7 +192,31 @@ class SeedLoaderTest {
 
         load("initial.yaml");
 
-        assertThat(output.getOut()).doesNotContain("is in the database but not in");
+        assertThat(output.getOut()).doesNotContain("is in the database but not in").doesNotContain("is_default is");
+    }
+
+    @Test
+    void aDifferingIsDefaultOnAnExistingOutletIsLoggedAndLeftUnchanged(CapturedOutput output) {
+        load("initial.yaml");
+
+        load("changed.yaml");
+
+        assertThat(jdbc.queryForList("SELECT external_code FROM outlet WHERE is_default", String.class))
+                .containsExactly("8999");
+        assertThat(output.getOut())
+                .contains("Retailer 'spar' outlet '8999': is_default is false in")
+                .contains("Retailer 'spar' outlet '1234': is_default is true in");
+    }
+
+    @Test
+    void aNewNonDefaultOutletNextToAnExistingDefaultIsCreated() {
+        load("initial.yaml");
+
+        load("outlet-added.yaml");
+
+        assertThat(jdbc.queryForList("SELECT external_code, is_default FROM outlet ORDER BY external_code"))
+                .extracting(r -> r.get("external_code"), r -> r.get("is_default"))
+                .containsExactly(tuple("1234", false), tuple("5556", false), tuple("8999", true));
     }
 
     @Test
