@@ -1,0 +1,26 @@
+package com.antdevrealm.pricer_backend.catalog.seed;
+
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnProperty(name = "pricer.seed.enabled", havingValue = "true")
+class SeedRunner implements ApplicationRunner {
+
+    static final Resource SEED = new ClassPathResource("seed/products.yaml");
+
+    private final SeedLoader loader;
+
+    SeedRunner(SeedLoader loader) {
+        this.loader = loader;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        loader.load(SEED);
+    }
+}

@@ -1,0 +1,45 @@
+retailers:
+  - code: spar
+    name: SPAR
+    website_url: https://www.spar.at
+    outlets:
+      - external_code: "8999"
+        name: SPAR national
+        is_default: true
+
+products:
+  - slug: plain
+    name: Plain
+    unit_type: WEIGHT
+    category: misc
+    retailers:
+      spar:
+        external_id: "1407969"
+        url: https://www.spar.at/plain
+
+  - slug: zero-padded
+    name: Zero padded
+    unit_type: WEIGHT
+    category: misc
+    retailers:
+      spar:
+        external_id: "0001407969"
+        url: https://www.spar.at/zero-padded
+
+  - slug: long-zero-padded
+    name: Long zero padded
+    unit_type: WEIGHT
+    category: misc
+    retailers:
+      spar:
+        external_id: "0000000000000"
+        url: https://www.spar.at/long-zero-padded
+
+  - slug: scientific-looking
+    name: Scientific looking
+    unit_type: WEIGHT
+    category: misc
+    retailers:
+      spar:
+        external_id: "1e5"
+        url: https://www.spar.at/scientific

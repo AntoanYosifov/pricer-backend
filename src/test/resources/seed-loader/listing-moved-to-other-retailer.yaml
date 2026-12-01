@@ -1,0 +1,37 @@
+retailers:
+  - code: spar
+    name: SPAR
+    website_url: https://www.spar.at
+    outlets:
+      - external_code: "8999"
+        name: SPAR national
+        is_default: true
+      - external_code: "1234"
+        name: SPAR Wien
+        is_default: false
+  - code: billa
+    name: BILLA
+    website_url: https://www.billa.at
+    outlets:
+      - external_code: "online"
+        name: BILLA online
+        is_default: true
+
+products:
+  - slug: butter
+    name: Butter
+    unit_type: WEIGHT
+    category: butter
+    retailers:
+      billa:
+        external_id: "B-1"
+        url: https://www.billa.at/butter
+
+  - slug: bananen
+    name: Bananen
+    unit_type: WEIGHT
+    category: obst
+    retailers:
+      spar:
+        external_id: "6942526"
+        url: https://www.spar.at/bananen
