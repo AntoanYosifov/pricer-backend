@@ -13,6 +13,8 @@ import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunKind;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import org.hibernate.Hibernate;
+import org.hibernate.HibernateException;
+import org.hibernate.query.sqm.InterpretationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -210,7 +212,10 @@ class PriceObservationEntityTest {
 
         assertThatThrownBy(() -> em.createQuery(
                 "update PriceObservationEntity p set p.price = 0").executeUpdate())
-                .isInstanceOf(RuntimeException.class);
+                .isExactlyInstanceOf(InterpretationException.class)
+                .cause()
+                .isExactlyInstanceOf(HibernateException.class)
+                .hasMessageContaining("attempts to update an immutable entity");
 
         BigDecimal stored = jdbc.queryForObject("select price from price_observation", BigDecimal.class);
         assertThat(stored).isEqualByComparingTo("1.70");
