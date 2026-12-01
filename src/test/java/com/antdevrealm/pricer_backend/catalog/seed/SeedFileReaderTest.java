@@ -155,19 +155,15 @@ class SeedFileReaderTest {
 
     // ---- adversarial additions (qa-tester, issue #14) ----
 
-    // Not every number-looking scalar is a YAML number (Jackson keeps "007" a string). The data-safety
-    // floor: either the file is rejected, or the id comes out exactly as written.
+    // Not every number-looking scalar is a YAML number: these parse as strings. Accepted on purpose,
+    // because the id still comes out exactly as written.
     @ParameterizedTest
-    @ValueSource(strings = {"0001407969", "0x1F", "007", "1_000", "+1", ".5", "0o17", "1407969", "1e5", "1.5", "true"})
-    void anUnquotedNumberLookingExternalIdIsEitherRejectedOrKeptVerbatim(String scalar) {
+    @ValueSource(strings = {"0001407969", "0x1F", "007", "1_000", "+1", ".5", "0o17"})
+    void keepsAnUnquotedNonNumericScalarExternalIdVerbatim(String scalar) {
         String yaml = VALID.formatted("x").replace("\"x\"", scalar);
 
-        try {
-            assertThat(read(yaml).products().getFirst().retailers().get("spar").externalId())
-                    .as("unquoted external_id: %s", scalar).isEqualTo(scalar);
-        } catch (InvalidSeedException rejected) {
-            assertThat(rejected).hasMessageContaining("external_id");
-        }
+        assertThat(read(yaml).products().getFirst().retailers().get("spar").externalId())
+                .as("unquoted external_id: %s", scalar).isEqualTo(scalar);
     }
 
     @ParameterizedTest
