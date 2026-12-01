@@ -368,15 +368,16 @@ class SeedLoaderTest {
     }
 
     @Test
-    void movingTheDefaultToANewOutletNeverLeavesTwoDefaults() {
+    void aNewDefaultOutletNextToAnExistingDefaultFailsNamingItAndWritesNothing() {
         load("initial.yaml");
+        Map<String, String> before = rowVersions();
 
-        try {
-            load("default-outlet-moved.yaml");
-        } catch (RuntimeException expectedOrNot) {
-            // whether this fails loudly or creates 5555 as non-default is a spec question; the invariant is not
-        }
+        assertThatThrownBy(() -> load("default-outlet-moved.yaml"))
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("retailer 'spar' outlet '5555'")
+                .hasMessageContaining("second default next to '8999'");
 
+        assertThat(rowVersions()).isEqualTo(before);
         assertThat(jdbc.queryForList("SELECT external_code FROM outlet WHERE is_default", String.class))
                 .containsExactly("8999");
     }
