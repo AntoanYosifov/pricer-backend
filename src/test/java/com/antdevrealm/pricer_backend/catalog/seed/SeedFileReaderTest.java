@@ -104,6 +104,26 @@ class SeedFileReaderTest {
     }
 
     @Test
+    void rejectsANumberForIsDefault() {
+        String yaml = VALID.formatted("1").replace("is_default: true", "is_default: 1");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("Cannot coerce Integer")
+                .hasMessageContaining("is_default");
+    }
+
+    @Test
+    void namesTheLineAndColumnOfAParseError() {
+        String yaml = VALID.formatted("1").replace("unit_type: WEIGHT", "unit_type: KG");
+
+        assertThatThrownBy(() -> read(yaml))
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("unit_type")
+                .hasMessageContaining("line 12, column 16");
+    }
+
+    @Test
     void rejectsAnUnknownKey() {
         String yaml = VALID.formatted("1").replace("url: https://www.spar.at/x", "ur1: https://www.spar.at/x");
 
