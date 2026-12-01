@@ -209,6 +209,20 @@ class SeedLoaderTest {
     }
 
     @Test
+    void movingAListingToAProductWithAnotherUnitTypeFailsNamingItAndWritesNothing() {
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+
+        assertThatThrownBy(() -> load("listing-moved-to-other-unit-type.yaml"))
+                .isExactlyInstanceOf(InvalidSeedException.class)
+                .hasMessageContaining("(spar, 6942526)")
+                .hasMessageContaining("'bananen' (WEIGHT)")
+                .hasMessageContaining("'bananen-stueck' (PIECE)");
+
+        assertThat(rowVersions()).isEqualTo(before);
+    }
+
+    @Test
     void aNewNonDefaultOutletNextToAnExistingDefaultIsCreated() {
         load("initial.yaml");
 
