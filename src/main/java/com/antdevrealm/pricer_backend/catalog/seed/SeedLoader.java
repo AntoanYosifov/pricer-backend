@@ -106,6 +106,11 @@ class SeedLoader {
                     outletRepository.save(new OutletEntity(retailer, o.externalCode(), o.name(), o.isDefault()));
                 } else {
                     outlet.setName(o.name());
+                    if (outlet.isDefault() != o.isDefault()) {
+                        log.warn("Retailer '{}' outlet '{}': is_default is {} in {} but {} in the database; left "
+                                        + "unchanged, moving the default is a manual two-step UPDATE",
+                                r.code(), o.externalCode(), o.isDefault(), source, outlet.isDefault());
+                    }
                 }
             }
         }
