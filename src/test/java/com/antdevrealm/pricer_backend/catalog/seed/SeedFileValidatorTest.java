@@ -164,6 +164,13 @@ class SeedFileValidatorTest {
     }
 
     @Test
+    void rejectsAnExternalIdContainingWhitespace() {
+        assertInvalid(file(product("a", "x", " 1407969"), product("b", "x", "2020001016297\t")),
+                "product 'a' retailer 'spar': external_id ' 1407969' contains whitespace",
+                "product 'b' retailer 'spar': external_id '2020001016297\t' contains whitespace");
+    }
+
+    @Test
     void rejectsAProductWithoutListings() {
         assertInvalid(file(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", Map.of())),
                 "product 'a': at least one retailer listing is required");
