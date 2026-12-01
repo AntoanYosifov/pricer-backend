@@ -4,7 +4,8 @@
       "Read(~/.gradle/caches/modules-2/files-2.1/org.springframework.boot/**)"
     ],
     "ask": [
-      "Edit(./src/main/resources/db/migration/**)"
+      "Edit(./src/main/resources/db/migration/**)",
+      "Bash(gh issue create *)"
     ],
     "deny": [
       "Bash(git push *)",
@@ -13,6 +14,29 @@
       "Bash(git clean *)",
       "Bash(rm -rf *)",
       "Read(./.env)"
+    ]
+  },
+  "skillOverrides": {
+    "tdd": "off",
+    "write-a-prd": "off",
+    "prd-to-issues": "off",
+    "extract-design": "off",
+    "design-extract": "off",
+    "grill-me": "user-invocable-only",
+    "improve-codebase-architecture": "user-invocable-only",
+    "find-skills": "user-invocable-only"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Project workflow: before your first reply in this session, invoke the session-sync skill.'"
+          }
+        ]
+      }
     ]
   }
 }
