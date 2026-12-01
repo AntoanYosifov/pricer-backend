@@ -69,7 +69,7 @@ class SeedLoader {
         }
         validator.validate(file, source);
 
-        Map<String, RetailerEntity> retailers = upsertRetailers(file.retailers());
+        Map<String, RetailerEntity> retailers = upsertRetailers(file.retailers(), source);
         Map<String, ProductEntity> products = upsertProducts(file.products(), source);
         upsertRetailerProducts(file.products(), retailers, products);
 
@@ -77,10 +77,13 @@ class SeedLoader {
                 file.products().size());
     }
 
-    private Map<String, RetailerEntity> upsertRetailers(List<SeedFile.Retailer> yaml) {
+    private Map<String, RetailerEntity> upsertRetailers(List<SeedFile.Retailer> yaml, String source) {
         Map<String, RetailerEntity> byCode = index(retailerRepository.findAll(), RetailerEntity::getCode);
         Map<OutletKey, OutletEntity> outlets = index(outletRepository.findAll(),
                 o -> new OutletKey(o.getRetailer().getId(), o.getExternalCode()));
+        Map<UUID, String> defaultOutlets = outlets.values().stream()
+                .filter(OutletEntity::isDefault)
+                .collect(Collectors.toMap(o -> o.getRetailer().getId(), OutletEntity::getExternalCode));
 
         for (SeedFile.Retailer r : yaml) {
             RetailerEntity retailer = byCode.get(r.code());
@@ -94,6 +97,12 @@ class SeedLoader {
             for (SeedFile.Outlet o : r.outlets()) {
                 OutletEntity outlet = outlets.get(new OutletKey(retailer.getId(), o.externalCode()));
                 if (outlet == null) {
+                    String existingDefault = defaultOutlets.get(retailer.getId());
+                    if (o.isDefault() && existingDefault != null) {
+                        throw new InvalidSeedException("Seed file " + source + ": retailer '" + r.code()
+                                + "' outlet '" + o.externalCode() + "' would be a second default next to '"
+                                + existingDefault + "'. Moving the default is a manual two-step UPDATE.", null);
+                    }
                     outletRepository.save(new OutletEntity(retailer, o.externalCode(), o.name(), o.isDefault()));
                 } else {
                     outlet.setName(o.name());
