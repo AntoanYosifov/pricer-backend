@@ -71,7 +71,7 @@ class SeedLoader {
 
         Map<String, RetailerEntity> retailers = upsertRetailers(file.retailers(), source);
         Map<String, ProductEntity> products = upsertProducts(file.products(), source);
-        upsertRetailerProducts(file.products(), retailers, products);
+        upsertRetailerProducts(file.products(), retailers, products, source);
 
         log.info("Seed loaded from {}: {} retailers, {} products", source, file.retailers().size(),
                 file.products().size());
@@ -153,7 +153,7 @@ class SeedLoader {
     }
 
     private void upsertRetailerProducts(List<SeedFile.Product> yaml, Map<String, RetailerEntity> retailers,
-                                        Map<String, ProductEntity> products) {
+                                        Map<String, ProductEntity> products, String source) {
         Map<ListingKey, RetailerProductEntity> existing = index(retailerProductRepository.findAll(),
                 rp -> new ListingKey(rp.getRetailer().getId(), rp.getExternalId()));
         Set<ListingKey> inYaml = new HashSet<>();
@@ -170,6 +170,14 @@ class SeedLoader {
                     retailerProductRepository.save(
                             new RetailerProductEntity(retailer, product, listing.externalId(), listing.url()));
                 } else {
+                    ProductEntity current = rp.getProduct();
+                    if (current.getUnitType() != product.getUnitType()) {
+                        throw new InvalidSeedException("Seed file " + source + ": retailer product ("
+                                + entry.getKey() + ", " + listing.externalId() + ") moves from '"
+                                + current.getSlug() + "' (" + current.getUnitType() + ") to '" + product.getSlug()
+                                + "' (" + product.getUnitType() + "). Its price history would be read in the "
+                                + "wrong unit.", null);
+                    }
                     rp.setUrl(listing.url());
                     rp.setProduct(product);
                 }
