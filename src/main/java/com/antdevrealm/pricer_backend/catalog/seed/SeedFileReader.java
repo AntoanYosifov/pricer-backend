@@ -2,6 +2,7 @@ package com.antdevrealm.pricer_backend.catalog.seed;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.PropertyNamingStrategies;
@@ -34,11 +35,16 @@ class SeedFileReader {
             file = mapper.readValue(yaml, SeedFile.class);
         } catch (JacksonException e) {
             throw new InvalidSeedException("Seed file " + source + " is not readable: " + e.getOriginalMessage()
-                    + " at " + e.getPathReference(), e);
+                    + " at " + e.getPathReference() + location(e), e);
         }
         if (file == null) {
             throw new InvalidSeedException("Seed file " + source + " is empty", null);
         }
         return file;
+    }
+
+    private static String location(JacksonException e) {
+        TokenStreamLocation at = e.getLocation();
+        return at == null ? "" : " (line " + at.getLineNr() + ", column " + at.getColumnNr() + ")";
     }
 }
