@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
 class SeedFileValidator {
 
     private static final Pattern SLUG = Pattern.compile("[a-z0-9-]+");
+    // Rejected, never trimmed: external_id is stored exactly as written.
+    private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
     void validate(SeedFile file, String source) {
         List<String> errors = new ArrayList<>();
@@ -127,6 +129,9 @@ class SeedFileValidator {
                 return;
             }
             if (require(listing.externalId(), "external_id", label, errors)) {
+                if (WHITESPACE.matcher(listing.externalId()).find()) {
+                    errors.add(label + ": external_id '" + listing.externalId() + "' contains whitespace");
+                }
                 String owner = listingOwners.putIfAbsent(code + "\u0000" + listing.externalId(), product);
                 if (owner != null) {
                     errors.add(label + ": duplicate (" + code + ", " + listing.externalId() + "), already used by "
