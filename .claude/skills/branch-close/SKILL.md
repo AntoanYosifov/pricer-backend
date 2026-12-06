@@ -17,7 +17,7 @@ Goal: a branch reaches `main` with independent tests, an independent review, an 
 6. **Final build.** Full build, and `verification-before-completion` before saying it's ready.
 7. **PR text in chat.** Conventional Commits title, the repo's PR template filled in, `Closes #N`. Follow CLAUDE.md → *Working Style* for attribution and mentions (backticks around `@Annotation`).
 8. **The user pushes.** Wait for it.
-9. **Open the PR** per CLAUDE.md → *Working Style* (labels and milestone copied from the issue, assignee, no project). Never merge.
+9. **Open the PR** per CLAUDE.md → *Working Style* (labels and milestone copied from the issue, assignee, no project). If *Working Style* says the external reviewer needs a manual trigger, post it right after. Never merge.
 10. **Review loop** (CodeRabbit, human reviewers): `receiving-code-review` for every comment. Per comment:
     - verify it. If it's unclear, probe with a throwaway test. A probe that goes green on the first run gets mutated (e.g. remove the annotation it relies on) and must go red,
     - a real bug: failing test first, then fix and test commits; the user pushes,
