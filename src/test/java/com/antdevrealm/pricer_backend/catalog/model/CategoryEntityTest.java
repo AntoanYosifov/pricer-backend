@@ -1,21 +1,18 @@
 package com.antdevrealm.pricer_backend.catalog.model;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
-import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
+import com.antdevrealm.pricer_backend.IntegrationTest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 @Transactional
 class CategoryEntityTest {
 

@@ -1,7 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.model;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
-import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
+import com.antdevrealm.pricer_backend.IntegrationTest;
 import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -21,8 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 @Transactional
 class IngestionRunEntityTest {
 

@@ -1,15 +1,13 @@
 package com.antdevrealm.pricer_backend.catalog.seed;
 
-import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
+import com.antdevrealm.pricer_backend.IntegrationTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -24,8 +22,7 @@ import static org.assertj.core.api.Assertions.tuple;
 // Truncate, not rollback: the loader commits its own transaction, and the all-or-nothing tests
 // need to see what a failed load left behind. After each test too: the container is shared, and
 // the rollback-based classes expect empty tables.
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
 class SeedLoaderTest {
 

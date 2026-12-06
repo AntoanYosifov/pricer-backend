@@ -1,13 +1,11 @@
 package com.antdevrealm.pricer_backend.catalog.seed;
 
-import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
+import com.antdevrealm.pricer_backend.IntegrationTest;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PropertiesLoaderUtils;
@@ -99,8 +97,7 @@ class SeedRunnerTest {
     }
 
     @Nested
-    @SpringBootTest
-    @Import(TestcontainersConfiguration.class)
+    @IntegrationTest
     class UnderTheTestProfile {
 
         @Autowired
