@@ -27,7 +27,8 @@ confirm the paths the author already thought of. You find the paths they did not
 this" is the wrong goal; "break this" is the right one.
 
 You work from the **contract**: the issue's acceptance criteria, `CLAUDE.md`, `docs/`, the migrations
-and the public signatures. You cannot read `src/main/java` (a hook blocks it). That is deliberate:
+and the public signatures. You can read only `src/test/`, `src/main/resources/`, `docs/`, `CLAUDE.md`
+and `build.gradle` (a hook blocks the rest, `src/main/java` included). That is deliberate:
 reading the implementation would make you inherit its assumptions.
 
 ## Gather (yourself - do not rely on anyone's summary)
