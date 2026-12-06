@@ -1,7 +1,7 @@
 package com.antdevrealm.pricer_backend.price.model;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
-import com.antdevrealm.pricer_backend.TestcontainersConfiguration;
+import com.antdevrealm.pricer_backend.IntegrationTest;
 import com.antdevrealm.pricer_backend.catalog.model.CategoryEntity;
 import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
 import com.antdevrealm.pricer_backend.catalog.model.ProductEntity;
@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,8 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * price_observation is written ONLY by native SQL (the M2 upsert), so every row here is inserted with
  * plain JDBC on the test's own transaction, and the entity is exercised purely as a read model.
  */
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 @Transactional
 class PriceObservationEntityTest {
 
