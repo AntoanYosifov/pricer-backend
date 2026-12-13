@@ -309,6 +309,21 @@ class SparPriceParserTest {
         assertThat(p.sourceUnitQuantity()).isEqualTo(new BigDecimal("0.250"));
     }
 
+    // Postgres cannot store U+0000 in text: one such value would fail the whole write batch.
+    @Test
+    void nulCharacterInTheComparisonUnitDropsTheComparisonPriceAndKeepsThePrice() {
+        SparPrice p = assertDropped(body("\"calculatedPrice\":1.59,"
+                        + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":1,\"unit\":\"K\\u0000g\"}"),
+                "comparisonPrice", SparPrice::sourceUnit);
+        assertThat(p.sourceUnitPrice()).isNull();
+    }
+
+    @Test
+    void nulCharacterInThePriceReductionReasonIsDroppedAndThePriceKept() {
+        assertDropped(promo("\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktType\":\"MW\\u0000ST\"}"),
+                "preisGesenktType", SparPrice::priceReductionReason);
+    }
+
     @Test
     void sourceUnitIsPassedThroughUnchanged() {
         SparPrice p = parse(body("\"calculatedPrice\":1.59,"
