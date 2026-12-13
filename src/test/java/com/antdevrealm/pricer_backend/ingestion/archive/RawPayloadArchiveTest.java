@@ -2,6 +2,7 @@ package com.antdevrealm.pricer_backend.ingestion.archive;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -46,6 +47,7 @@ class RawPayloadArchiveTest {
         Path directory = stored.getParent();
         directory.toFile().setWritable(false);
         try {
+            assumeFalse(Files.isWritable(directory), "running as a user that ignores directory permissions");
             assertThatThrownBy(() -> archive.store(segments, "evening".getBytes())).isInstanceOf(IOException.class);
         } finally {
             directory.toFile().setWritable(true);
