@@ -43,6 +43,8 @@ public record ObservedPrice(
         requireMoney("omnibusPrice", omnibusPrice);
         requireFits("sourceUnitPrice", sourceUnitPrice, 12, 4);
         requireFits("sourceUnitQuantity", sourceUnitQuantity, 10, 3);
+        requireStorableText("sourceUnit", sourceUnit);
+        requireStorableText("priceReductionReason", priceReductionReason);
     }
 
     public PriceObservationStatus status() {
@@ -53,6 +55,12 @@ public record ObservedPrice(
         requireFits(name, value, 10, 2);
         if (value != null && value.signum() < 0) {
             throw new IllegalArgumentException(name + " must not be negative: " + value);
+        }
+    }
+
+    private static void requireStorableText(String name, String value) {
+        if (value != null && value.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException(name + " contains U+0000, which Postgres text cannot store");
         }
     }
 
