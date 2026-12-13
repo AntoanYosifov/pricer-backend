@@ -602,4 +602,10 @@ class SparPriceParserTest {
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("0.2800"));
         assertThat(p.sourceUnit()).isEqualTo("l");
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "0.0", "0.00", "-0"})
+    void zeroCalculatedPriceFails(String raw) {
+        assertTypedFailure(body("\"calculatedPrice\":" + raw));
+    }
 }
