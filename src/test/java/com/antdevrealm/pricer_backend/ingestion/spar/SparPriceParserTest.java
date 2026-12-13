@@ -651,6 +651,19 @@ class SparPriceParserTest {
         assertThat(p.sourceUnitPrice()).isNull();
         assertThat(p.sourceUnitQuantity()).isNull();
         assertThat(p.sourceUnit()).isNull();
+        assertThat(p.warnings()).singleElement().asString().contains("comparisonPrice");
+    }
+
+    @Test
+    void cleanPayloadHasNoWarnings() {
+        assertThat(parse(VALID).warnings()).isEmpty();
+        assertThat(parser.parse("6942526", fixture("price-bananas-promo-6942526.json")).warnings()).isEmpty();
+    }
+
+    @Test
+    void absentComparisonPriceIsNotAWarning() {
+        assertThat(parse(body("\"calculatedPrice\":1.59")).warnings()).isEmpty();
+        assertThat(parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":null")).warnings()).isEmpty();
     }
 
     @Test
