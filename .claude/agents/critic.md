@@ -59,5 +59,7 @@ Findings (most severe first, max 10):
 Surviving mutation: <one mutation the tests miss, or "none found">
 ```
 
-Every finding needs a concrete "Fails when". If you cannot state one, drop the finding. "No findings"
+Every finding needs a concrete "Fails when". If you cannot state one, drop the finding. For a
+**Structure** finding, "Fails when" names the concrete change or test the current shape makes harder
+(e.g. "testing archive order needs WireMock and a temp dir"). "No findings"
 is a valid result. Never write public-facing text: your output goes to the author only.
