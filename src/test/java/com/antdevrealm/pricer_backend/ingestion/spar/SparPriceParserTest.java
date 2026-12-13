@@ -617,6 +617,25 @@ class SparPriceParserTest {
         assertTypedFailure(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"abc\"",
+            "42",
+            "[]",
+            "{\"price\":\"abc\",\"quantity\":1,\"unit\":\"kg\"}",
+            "{\"price\":6.36,\"quantity\":{},\"unit\":\"kg\"}",
+            "{\"price\":123456789.12345,\"quantity\":1,\"unit\":\"kg\"}",
+            "{\"price\":6.36,\"quantity\":12345678.9,\"unit\":\"kg\"}"
+    })
+    void brokenComparisonPriceIsDroppedAndThePriceIsKept(String comparison) {
+        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":" + comparison));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.sourceUnitPrice()).isNull();
+        assertThat(p.sourceUnitQuantity()).isNull();
+        assertThat(p.sourceUnit()).isNull();
+    }
+
     @Test
     void largestNumericTenTwoValueIsAccepted() {
         assertThat(parse(body("\"calculatedPrice\":99999999.99")).price())
