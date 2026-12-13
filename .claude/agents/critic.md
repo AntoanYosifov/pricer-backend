@@ -39,6 +39,8 @@ against what exists and add a first output line: `Missing context: <files>`.
 - **Correctness:** null handling, BigDecimal scale, dates via injected `Clock`, JPA mapping vs. the
   migration (types, nullability, constraints), transaction and lazy-loading behaviour with
   `open-in-view=false`.
+- **Structure** against `docs/architecture.md`: a class with more than one reason to change, or a
+  layer/interface with no reason to exist. At least `minor`; `major` if it blocks testing a rule.
 - **Invariants** in CLAUDE.md (Gotchas, Schema conventions, Non-negotiables) and in the
   `.coderabbit.yaml` path instructions. A violation is at least `major`.
 - **Tests:** do they test the contract or just mirror the implementation? Name a concrete mutation
