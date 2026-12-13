@@ -94,10 +94,10 @@ class SparPriceParserTest {
         assertThat(parse(VALID)).isNotNull();
     }
 
-    // ---------------------------------------------------------------- mapping: fixtures-shaped
+    // ---------------------------------------------------------------- mapping: hand-written bodies
 
     @Test
-    void butterMapsPriceAndSourceUnitPriceWithPinnedScales() {
+    void bodyWithComparisonPriceMapsPriceAndSourceUnitPriceWithPinnedScales() {
         SparPrice p = parse("""
                 {"articleId":"1407969","calculatedPrice":1.59,"forDate":"2026-11-14",
                  "comparisonPrice":{"price":6.36,"quantity":1,"unit":"KG"}}""");
@@ -116,14 +116,14 @@ class SparPriceParserTest {
     }
 
     @Test
-    void bananasPromoWithoutComparisonPriceStillProducesRecord() {
-        SparPrice p = parser.parse("2020001016297", """
-                {"articleId":"2020001016297","calculatedPrice":1.19,"stattPrice":1.59,"omnibusPrice":1.49,
+    void promoWithoutComparisonPriceStillProducesRecord() {
+        SparPrice p = parser.parse("1000001", """
+                {"articleId":"1000001","calculatedPrice":1.19,"stattPrice":1.59,"omnibusPrice":1.49,
                  "forDate":"2026-11-14",
                  "aktionsKennzeichen":{"inAngebot":true,"hasAktionsPrice":true}}""");
 
         assertThat(p).isNotNull();
-        assertThat(p.articleId()).isEqualTo("2020001016297");
+        assertThat(p.articleId()).isEqualTo("1000001");
         assertThat(p.price()).isEqualTo(new BigDecimal("1.19"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.omnibusPrice()).isEqualTo(new BigDecimal("1.49"));
@@ -135,7 +135,7 @@ class SparPriceParserTest {
     }
 
     @Test
-    void waterKeepsShelfPriceWithoutDeposit() {
+    void bodyWithLitreComparisonPriceMapsPriceAndUnit() {
         SparPrice p = parser.parse("1234567", """
                 {"articleId":"1234567","calculatedPrice":0.42,
                  "comparisonPrice":{"price":0.28,"quantity":1,"unit":"L"}}""");
