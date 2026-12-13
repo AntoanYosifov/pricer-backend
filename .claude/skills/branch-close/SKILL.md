@@ -9,7 +9,7 @@ Goal: a branch reaches `main` with independent tests, an independent review, an 
 
 ## Checklist
 
-1. **Contract tests.** `qa-tester`, mode `contract`. Hand off **only** issue number, mode, and target file paths. No summary, never `fork`.
+1. **Contract tests.** `qa-tester`, mode `contract`. Hand off **only** issue number, mode, and target file paths. No summary, never `fork`. Runs even if a spec-first run happened earlier: fixes made since then aren't covered.
 2. **Full suite.** Check Docker is up first: a suite that can't start its containers is not "green". Then run the build/test command from CLAUDE.md.
 3. **Red tests → the user.** For each red test, show the test, the failure, and your reading (bug or spec gap). The user decides. A bug is fixed: failing test first, then a `fix` commit and its `test` commit. Watch for a `qa-tester` test that was weakened to go green ("rejected *or* kept"). That's a finding, not a fix.
 4. **Critic.** `critic` with the issue number only (plus the base branch if not main). Run its findings through `receiving-code-review`. **Check every rule it cites against the current CLAUDE.md / docs**: it can quote stale text.
