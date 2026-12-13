@@ -14,6 +14,7 @@ import java.util.Objects;
 @Component
 public class SparPriceParser {
 
+    private static final int MONEY_PRECISION = 10;
     private static final int MONEY_SCALE = 2;
     private static final int UNIT_PRICE_SCALE = 4;
     private static final int UNIT_QUANTITY_SCALE = 3;
@@ -89,11 +90,16 @@ public class SparPriceParser {
         if (value.signum() < 0) {
             throw new SparPriceParseException(articleId, field + " is negative: " + value, null);
         }
+        BigDecimal scaled;
         try {
-            return value.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
+            scaled = value.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException e) {
             throw new SparPriceParseException(articleId, field + " has more than 2 decimals: " + value, e);
         }
+        if (scaled.precision() > MONEY_PRECISION) {
+            throw new SparPriceParseException(articleId, field + " does not fit numeric(10,2): " + value, null);
+        }
+        return scaled;
     }
 
     private static BigDecimal scaled(BigDecimal value, int scale) {
