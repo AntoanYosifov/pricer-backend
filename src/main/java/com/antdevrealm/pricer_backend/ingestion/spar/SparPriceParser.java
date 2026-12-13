@@ -209,7 +209,11 @@ public class SparPriceParser {
         if (!node.isString()) {
             throw new IllegalArgumentException("is not a string: " + node);
         }
-        return node.stringValue();
+        String value = node.stringValue();
+        if (value.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("contains U+0000, which Postgres text cannot store");
+        }
+        return value;
     }
 
     private static BigDecimal optionalNumber(JsonNode node) {

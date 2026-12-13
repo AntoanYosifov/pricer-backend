@@ -1,8 +1,12 @@
 package com.antdevrealm.pricer_backend.ingestion.spar;
 
+import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
+
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 public record SparPrice(
         String articleId,
@@ -27,5 +31,15 @@ public record SparPrice(
 
     public SparPrice {
         warnings = List.copyOf(warnings);
+    }
+
+    public ObservedPrice toObservedPrice(UUID retailerProductId, UUID outletId, LocalDate observedOn,
+                                         Instant fetchedAt, UUID ingestionRunId) {
+        return new ObservedPrice(retailerProductId, outletId, observedOn, fetchedAt, ingestionRunId,
+                sourcePriceDate, price, regularPrice, omnibusPrice,
+                sourceUnitPrice, sourceUnitQuantity, sourceUnit,
+                onPromotion, hasPromotionPrice, everydayLowPrice,
+                priceReduced, priceReducedSince, priceReductionReason,
+                multibuyDiscount, percentageDiscount, appVoucher);
     }
 }
