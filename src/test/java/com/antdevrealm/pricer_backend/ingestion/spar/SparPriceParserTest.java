@@ -608,4 +608,18 @@ class SparPriceParserTest {
     void zeroCalculatedPriceFails(String raw) {
         assertTypedFailure(body("\"calculatedPrice\":" + raw));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"123456789.12", "100000000", "1E400"})
+    void moneyBeyondNumericTenTwoFails(String raw) {
+        assertTypedFailure(body("\"calculatedPrice\":" + raw));
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw));
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw));
+    }
+
+    @Test
+    void largestNumericTenTwoValueIsAccepted() {
+        assertThat(parse(body("\"calculatedPrice\":99999999.99")).price())
+                .isEqualTo(new BigDecimal("99999999.99"));
+    }
 }
