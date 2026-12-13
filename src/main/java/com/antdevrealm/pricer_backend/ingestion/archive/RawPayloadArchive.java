@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
 
@@ -21,8 +22,15 @@ public class RawPayloadArchive {
     public Path store(List<String> segments, byte[] body) throws IOException {
         Objects.requireNonNull(body, "body");
         Path target = resolve(segments);
-        Files.createDirectories(target.getParent());
-        Files.write(target, body);
+        Path directory = Files.createDirectories(target.getParent());
+        // A same-day rerun that dies mid-write must not truncate the body already archived.
+        Path temp = Files.createTempFile(directory, target.getFileName().toString(), ".tmp");
+        try {
+            Files.write(temp, body);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
         return target;
     }
 
