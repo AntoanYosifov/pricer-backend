@@ -13,6 +13,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 @Component
@@ -47,7 +49,8 @@ public class SparPriceParser {
         BigDecimal statt = money(requestedArticleId, "stattPrice", payload.stattPrice());
         BigDecimal omnibus = money(requestedArticleId, "omnibusPrice", payload.omnibusPrice());
 
-        ComparisonPrice comparison = comparison(requestedArticleId, payload.comparisonPrice());
+        List<String> warnings = new ArrayList<>();
+        ComparisonPrice comparison = comparison(requestedArticleId, payload.comparisonPrice(), warnings);
         Flags flags = payload.aktionsKennzeichen() == null ? Flags.NONE : payload.aktionsKennzeichen();
         PreisGesenkt reduced = flags.preisGesenkt() == null ? PreisGesenkt.NONE : flags.preisGesenkt();
         boolean isReduced = Boolean.TRUE.equals(reduced.isPreisGesenkt());
@@ -69,7 +72,8 @@ public class SparPriceParser {
                 isReduced ? reduced.preisGesenktType() : null,
                 flags.mengenRabatt(),
                 flags.prozentRabatt(),
-                flags.hasAppVoucher());
+                flags.hasAppVoucher(),
+                warnings);
     }
 
     private Payload read(String articleId, String body) {
@@ -122,7 +126,7 @@ public class SparPriceParser {
         }
     }
 
-    private ComparisonPrice comparison(String articleId, JsonNode node) {
+    private ComparisonPrice comparison(String articleId, JsonNode node, List<String> warnings) {
         if (node == null || node.isNull()) {
             return null;
         }
@@ -133,8 +137,9 @@ public class SparPriceParser {
                     scaled(raw.quantity(), UNIT_QUANTITY_SCALE, UNIT_QUANTITY_PRECISION),
                     raw.unit());
         } catch (JacksonException | IllegalArgumentException e) {
-            log.warn("Spar price for article {}: unreadable comparisonPrice {} dropped, price kept: {}",
-                    articleId, node, e.getMessage());
+            String warning = "unreadable comparisonPrice " + node + " dropped, price kept: " + e.getMessage();
+            warnings.add(warning);
+            log.warn("Spar price for article {}: {}", articleId, warning);
             return null;
         }
     }

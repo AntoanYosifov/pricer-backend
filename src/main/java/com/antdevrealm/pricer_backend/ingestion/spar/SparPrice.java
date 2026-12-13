@@ -2,6 +2,7 @@ package com.antdevrealm.pricer_backend.ingestion.spar;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 public record SparPrice(
         String articleId,
@@ -20,6 +21,11 @@ public record SparPrice(
         String priceReductionReason,
         Boolean multibuyDiscount,
         Boolean percentageDiscount,
-        Boolean appVoucher
+        Boolean appVoucher,
+        List<String> warnings
 ) {
+
+    public SparPrice {
+        warnings = List.copyOf(warnings);
+    }
 }
