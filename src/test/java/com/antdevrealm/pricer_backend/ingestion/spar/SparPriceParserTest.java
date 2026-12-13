@@ -3,8 +3,18 @@ package com.antdevrealm.pricer_backend.ingestion.spar;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -640,5 +650,450 @@ class SparPriceParserTest {
     void largestNumericTenTwoValueIsAccepted() {
         assertThat(parse(body("\"calculatedPrice\":99999999.99")).price())
                 .isEqualTo(new BigDecimal("99999999.99"));
+    }
+
+    // ---------------------------------------------------------------- round 2: adversarial additions
+
+    /**
+     * Either the typed exception for this article, or a record - but never any other exception
+     * type. Used where the issue does not say which of the two is right.
+     */
+    private void assertRecordOrTypedFailure(String body, Consumer<SparPrice> ifRecord) {
+        SparPrice p;
+        try {
+            p = parse(body);
+        } catch (SparPriceParseException e) {
+            assertThat(e.articleId()).isEqualTo(ID);
+            assertThat(e).hasMessageContaining(ID);
+            return;
+        }
+        assertThat(p).isNotNull();
+        ifRecord.accept(p);
+    }
+
+    private static String cmp(String price, String quantity) {
+        return "\"calculatedPrice\":1.59,\"comparisonPrice\":{\"price\":" + price + ",\"quantity\":" + quantity
+                + ",\"unit\":\"kg\"}";
+    }
+
+    // numeric(12,4) / numeric(10,3): rounding HALF_UP can push a value over the column bound
+
+    @Test
+    void sourceUnitPriceThatRoundsUpPastNumeric124IsDroppedAndThePriceKept() {
+        SparPrice p = parse(body(cmp("99999999.99995", "1")));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.sourceUnitPrice()).isNull();
+        assertThat(p.sourceUnitQuantity()).isNull();
+        assertThat(p.sourceUnit()).isNull();
+    }
+
+    @Test
+    void sourceUnitQuantityThatRoundsUpPastNumeric103IsDroppedAndThePriceKept() {
+        SparPrice p = parse(body(cmp("6.36", "9999999.9995")));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.sourceUnitPrice()).isNull();
+        assertThat(p.sourceUnitQuantity()).isNull();
+        assertThat(p.sourceUnit()).isNull();
+    }
+
+    @Test
+    void largestSourceUnitValuesThatFitTheColumnsAreKept() {
+        SparPrice p = parse(body(cmp("99999999.9999", "9999999.999")));
+
+        assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("99999999.9999"));
+        assertThat(p.sourceUnitPrice().scale()).isEqualTo(4);
+        assertThat(p.sourceUnitQuantity()).isEqualTo(new BigDecimal("9999999.999"));
+        assertThat(p.sourceUnitQuantity().scale()).isEqualTo(3);
+        assertThat(p.sourceUnit()).isEqualTo("kg");
+    }
+
+    @Test
+    void sourceUnitPriceBelowTheOverflowRoundingBoundaryIsKept() {
+        SparPrice p = parse(body(cmp("99999999.99994", "1")));
+
+        assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("99999999.9999"));
+    }
+
+    @Test
+    void partialComparisonPriceWithOnlyThePricePassesThroughAsIs() {
+        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":{\"price\":6.36}"));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.3600"));
+        assertThat(p.sourceUnitQuantity()).isNull();
+        assertThat(p.sourceUnit()).isNull();
+    }
+
+    @Test
+    void emptyComparisonPriceObjectKeepsThePriceAndNeverFails() {
+        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":{}"));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.sourceUnitPrice()).isNull();
+        assertThat(p.sourceUnitQuantity()).isNull();
+        assertThat(p.sourceUnit()).isNull();
+    }
+
+    @Test
+    void negativeComparisonPricePassesThroughAsIsAtColumnScale() {
+        SparPrice p = parse(body(cmp("-6.36", "1")));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("-6.3600"));
+    }
+
+    @Test
+    void sourceUnitKeepsNonAsciiTextUnchanged() {
+        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+                + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":1,\"unit\":\"Stück\"}"));
+
+        assertThat(p.sourceUnit()).isEqualTo("Stück");
+    }
+
+    // money: scientific notation and exact decimal parsing
+
+    @ParameterizedTest
+    @ValueSource(strings = {"159E-2", "1.59E0", "0.159E1", "1590E-3"})
+    void scientificNotationThatEqualsTwoDecimalsIsAcceptedAtScaleTwo(String raw) {
+        SparPrice p = parse(body("\"calculatedPrice\":" + raw));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.price().scale()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"19.99", "0.29", "0.07", "4.35", "1.15", "8.2", "0.57"})
+    void moneyIsParsedExactlyWithNoBinaryFloatNoise(String raw) {
+        SparPrice p = parse(body("\"calculatedPrice\":" + raw));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal(raw).setScale(2));
+    }
+
+    @Test
+    void calculatedPriceWithBinaryFloatNoiseFailsInsteadOfRoundingToTwoDecimals() {
+        assertTypedFailure(body("\"calculatedPrice\":0.30000000000000004"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Infinity", "-Infinity", "+1.59", "01.59", ".59", "1.", "0x10", "1,59"})
+    void nonJsonNumberLiteralsInCalculatedPriceFail(String raw) {
+        assertTypedFailure(body("\"calculatedPrice\":" + raw));
+    }
+
+    @Test
+    void duplicateCalculatedPriceKeyTakesTheLastValue() {
+        SparPrice p = parse("{\"articleId\":\"1407969\",\"calculatedPrice\":9.99,\"calculatedPrice\":1.59}");
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+    }
+
+    // exponent bombs: must fail or degrade fast, never hang or run out of memory
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1E999999999", "1E-999999999", "9E2147483647", "1E-2147483648"})
+    void extremeExponentInCalculatedPriceFailsFast(String raw) {
+        assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> assertTypedFailure(body("\"calculatedPrice\":" + raw)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1E999999999", "1E-999999999"})
+    void extremeExponentInStattOrOmnibusPriceFailsFast(String raw) {
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            assertTypedFailure(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw));
+            assertTypedFailure(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1E999999999", "1E-999999999"})
+    void extremeExponentInComparisonPriceNeverCostsThePriceAndNeverHangs(String raw) {
+        SparPrice p = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> parse(body(cmp(raw, raw))));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        if (p.sourceUnitPrice() != null) {
+            assertThat(p.sourceUnitPrice().scale()).isEqualTo(4);
+        }
+    }
+
+    @Test
+    void numberLiteralFarBeyondAnyPriceInCalculatedPriceFailsTyped() {
+        assertTypedFailure(body("\"calculatedPrice\":" + "9".repeat(5000)));
+    }
+
+    @Test
+    void numberLiteralFarBeyondAnyPriceInComparisonPriceNeverEscapesRaw() {
+        assertRecordOrTypedFailure(body(cmp("9".repeat(5000), "1")), p -> {
+            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+            assertThat(p.sourceUnitPrice()).isNull();
+        });
+    }
+
+    @Test
+    void extremelyDeepNestingFailsTypedInsteadOfOverflowingTheStack() {
+        String deep = "[".repeat(100_000);
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"junk\":" + deep));
+    }
+
+    @Test
+    void extremelyDeepNestingInsideAnUnknownObjectFailsTyped() {
+        String deep = "{\"a\":".repeat(100_000);
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"junk\":" + deep));
+    }
+
+    // JSON strictness
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"articleId\":\"1407969\",\"calculatedPrice\":1.59,}",
+            "{'articleId':'1407969','calculatedPrice':1.59}",
+            "{articleId:\"1407969\",calculatedPrice:1.59}",
+            "{\"articleId\":\"1407969\",/* c */\"calculatedPrice\":1.59}",
+            "{\"articleId\":\"1407969\",\"calculatedPrice\":1.59} {\"x\":1}",
+            "{\"articleId\":\"1407969\" \"calculatedPrice\":1.59}"
+    })
+    void nonStrictJsonDialectsAreRejectedAsTypedFailures(String json) {
+        assertTypedFailure(json);
+    }
+
+    @Test
+    void prettyPrintedBodyWithSurroundingWhitespaceParses() {
+        SparPrice p = parse("\n\t  {\n  \"articleId\" : \"1407969\" ,\n  \"calculatedPrice\" : 1.59\n}\n\n");
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+    }
+
+    // articleId
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "[]", "[\"1407969\"]", "{\"id\":\"1407969\"}", "1407969.0", "1.407969E6"})
+    void payloadArticleIdOfTheWrongJsonShapeFailsTyped(String rawId) {
+        assertTypedFailure("{\"articleId\":" + rawId + ",\"calculatedPrice\":1.59}");
+    }
+
+    @Test
+    void articleIdComparisonIsCaseSensitive() {
+        assertTypedFailure("ab12cd", "{\"articleId\":\"AB12CD\",\"calculatedPrice\":1.59}");
+    }
+
+    @Test
+    void requestedIdWithTrailingWhitespaceDoesNotMatchTheTrimmedPayloadId() {
+        assertTypedFailure("1407969 ", "{\"articleId\":\"1407969\",\"calculatedPrice\":1.59}");
+    }
+
+    @Test
+    void mismatchingArticleIdFailsEvenWhenTheRestOfThePayloadIsPerfect() {
+        assertTypedFailure("2020001016297", """
+                {"articleId":"2020005350939","calculatedPrice":0.42,"forDate":"2026-11-14",
+                 "comparisonPrice":{"price":0.28,"quantity":1,"unit":"l"}}""");
+    }
+
+    @Test
+    void nullRequestedArticleIdNeverYieldsARecordEvenWhenThePayloadHasNoId() {
+        assertThatThrownBy(() -> parser.parse(null, "{\"calculatedPrice\":1.59}"))
+                .isInstanceOfAny(SparPriceParseException.class, NullPointerException.class,
+                        IllegalArgumentException.class);
+    }
+
+    @Test
+    void nullRequestedArticleIdNeverYieldsARecordEvenWhenThePayloadIdIsNull() {
+        assertThatThrownBy(() -> parser.parse(null, "{\"articleId\":null,\"calculatedPrice\":1.59}"))
+                .isInstanceOfAny(SparPriceParseException.class, NullPointerException.class,
+                        IllegalArgumentException.class);
+    }
+
+    @Test
+    void realButterFixtureRequestedUnderTheBananaIdFails() {
+        assertTypedFailure("6942526", fixture("price-butter-2020001016297.json"));
+    }
+
+    // forDate
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2025-02-29", "2026-04-31", "2026-00-10", "2026-11-00", "2026-1-5", "", " "})
+    void impossibleOrSloppyForDateFailsTyped(String forDate) {
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""));
+    }
+
+    @Test
+    void leapDayForDateIsAccepted() {
+        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"forDate\":\"2028-02-29\""));
+
+        assertThat(p.sourcePriceDate()).isEqualTo(LocalDate.of(2028, 2, 29));
+    }
+
+    @Test
+    void nullForDateYieldsNullSourcePriceDate() {
+        assertThat(parse(body("\"calculatedPrice\":1.59,\"forDate\":null")).sourcePriceDate()).isNull();
+    }
+
+    @Test
+    void numericForDateNeverBecomesAnInventedDate() {
+        assertRecordOrTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":20261114"),
+                p -> assertThat(p.sourcePriceDate()).isNull());
+    }
+
+    // promo flags
+
+    @Test
+    void nullPreisGesenktLeavesTheThreeReducedFieldsNull() {
+        SparPrice p = parse(promo("\"inAngebot\":true,\"preisGesenkt\":null"));
+
+        assertThat(p.onPromotion()).isTrue();
+        assertThat(p.priceReduced()).isNull();
+        assertThat(p.priceReducedSince()).isNull();
+        assertThat(p.priceReductionReason()).isNull();
+    }
+
+    @Test
+    void emptyPreisGesenktObjectLeavesThePriceReducedFlagNullNotFalse() {
+        SparPrice p = parse(promo("\"preisGesenkt\":{}"));
+
+        assertThat(p.priceReduced()).isNull();
+        assertThat(p.priceReductionReason()).isNull();
+    }
+
+    @Test
+    void reasonStaysNullWhenReducedFlagIsAbsentEvenIfThePayloadSaysKA() {
+        SparPrice p = parse(promo("\"preisGesenkt\":{\"preisGesenktType\":\"KA\"}"));
+
+        assertThat(p.priceReduced()).isNull();
+        assertThat(p.priceReductionReason()).isNull();
+    }
+
+    @Test
+    void reasonStaysNullWhenReducedFlagIsExplicitNullEvenIfThePayloadSaysKA() {
+        SparPrice p = parse(promo("\"preisGesenkt\":{\"isPreisGesenkt\":null,\"preisGesenktType\":\"KA\"}"));
+
+        assertThat(p.priceReduced()).isNull();
+        assertThat(p.priceReductionReason()).isNull();
+    }
+
+    @Test
+    void priceReducedSinceIsStoredRawEvenWhenNotReduced() {
+        SparPrice p = parse(promo(
+                "\"preisGesenkt\":{\"isPreisGesenkt\":false,\"preisGesenktAb\":\"2026-07-01\",\"preisGesenktType\":\"KA\"}"));
+
+        assertThat(p.priceReduced()).isFalse();
+        assertThat(p.priceReducedSince()).isEqualTo(LocalDate.of(2026, 7, 1));
+        assertThat(p.priceReductionReason()).isNull();
+    }
+
+    @Test
+    void reductionReasonIsKeptVerbatimIncludingUnknownCodes() {
+        SparPrice p = parse(promo(
+                "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktType\":\"neu-Code 7\"}"));
+
+        assertThat(p.priceReductionReason()).isEqualTo("neu-Code 7");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"yes\"", "\"\"", "5", "[]", "{}", "[true]"})
+    void aGarbageFlagValueNeverBecomesFalseAndNeverEscapesRaw(String raw) {
+        assertRecordOrTypedFailure(promo("\"inAngebot\":" + raw), p -> {
+            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+            assertThat(p.onPromotion()).isNotEqualTo(Boolean.FALSE);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"x\"", "5", "true", "[]", "[{\"inAngebot\":true}]"})
+    void aktionsKennzeichenOfTheWrongShapeNeverBecomesFalseFlagsAndNeverEscapesRaw(String raw) {
+        assertRecordOrTypedFailure(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw), p -> {
+            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+            assertThat(p.onPromotion()).isNull();
+            assertThat(p.hasPromotionPrice()).isNull();
+            assertThat(p.everydayLowPrice()).isNull();
+            assertThat(p.multibuyDiscount()).isNull();
+            assertThat(p.percentageDiscount()).isNull();
+            assertThat(p.appVoucher()).isNull();
+            assertThat(p.priceReduced()).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"x\"", "5", "true", "[]"})
+    void preisGesenktOfTheWrongShapeNeverBecomesAFalseFlagAndNeverEscapesRaw(String raw) {
+        assertRecordOrTypedFailure(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw), p -> {
+            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+            assertThat(p.priceReduced()).isNotEqualTo(Boolean.FALSE);
+            assertThat(p.priceReductionReason()).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"garbage\"", "\"2026-13-01\"", "\"01.07.2026\"", "20260701"})
+    void aMalformedPriceReducedSinceNeverEscapesRawAndNeverInventsADate(String raw) {
+        assertRecordOrTypedFailure(promo(
+                "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktAb\":" + raw + "}"), p -> {
+            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+            assertThat(p.priceReducedSince()).isNull();
+        });
+    }
+
+    // real fixtures: every promo field, not just the ones the issue names
+
+    @Test
+    void realBananaPromoFixtureMapsAllNineFlagsWithNullReasonDespiteKaInPayload() {
+        SparPrice p = parser.parse("6942526", fixture("price-bananas-promo-6942526.json"));
+
+        assertThat(p.onPromotion()).isTrue();
+        assertThat(p.hasPromotionPrice()).isTrue();
+        assertThat(p.everydayLowPrice()).isFalse();
+        assertThat(p.multibuyDiscount()).isFalse();
+        assertThat(p.percentageDiscount()).isFalse();
+        assertThat(p.appVoucher()).isFalse();
+        assertThat(p.priceReduced()).isFalse();
+        assertThat(p.priceReducedSince()).isNull();
+        assertThat(p.priceReductionReason()).isNull();
+        assertThat(p.sourcePriceDate()).isEqualTo(LocalDate.of(2026, 11, 14));
+        assertThat(p.price().scale()).isEqualTo(2);
+        assertThat(p.regularPrice().scale()).isEqualTo(2);
+        assertThat(p.omnibusPrice().scale()).isEqualTo(2);
+    }
+
+    @Test
+    void realWaterFixtureMapsDateFlagsAndOmnibus() {
+        SparPrice p = parser.parse("2020005350939", fixture("price-water-2020005350939.json"));
+
+        assertThat(p.articleId()).isEqualTo("2020005350939");
+        assertThat(p.regularPrice()).isEqualTo(new BigDecimal("0.42"));
+        assertThat(p.omnibusPrice()).isNull();
+        assertThat(p.sourceUnitQuantity()).isEqualTo(new BigDecimal("1.000"));
+        assertThat(p.sourcePriceDate()).isEqualTo(LocalDate.of(2026, 11, 14));
+        assertThat(p.everydayLowPrice()).isTrue();
+        assertThat(p.onPromotion()).isFalse();
+        assertThat(p.priceReduced()).isFalse();
+        assertThat(p.priceReductionReason()).isNull();
+    }
+
+    // state and concurrency
+
+    @Test
+    void aFailedParseLeavesNoStateThatPoisonsTheNextParse() {
+        assertTypedFailure("{\"articleId\":\"1407969\",\"calculatedPrice\":-1}");
+
+        assertThat(parse(VALID).price()).isEqualTo(new BigDecimal("1.59"));
+    }
+
+    @Test
+    void oneParserInstanceGivesIdenticalResultsUnderConcurrentUse() throws Exception {
+        SparPrice expected = parse(VALID);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<SparPrice>> futures = new ArrayList<>();
+            for (int i = 0; i < 400; i++) {
+                Callable<SparPrice> task = () -> parse(VALID);
+                futures.add(pool.submit(task));
+            }
+            for (Future<SparPrice> f : futures) {
+                assertThat(f.get()).isEqualTo(expected);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }
