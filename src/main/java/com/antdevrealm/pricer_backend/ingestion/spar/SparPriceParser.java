@@ -7,9 +7,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.cfg.CoercionAction;
-import tools.jackson.databind.cfg.CoercionInputShape;
-import tools.jackson.databind.type.LogicalType;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -19,178 +16,261 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
+/**
+ * Only a payload for another article, a missing or invalid {@code calculatedPrice}, or a body that isn't a JSON
+ * object fails the parse. Every other field is optional: an unreadable value becomes {@code null} plus an entry
+ * in {@link SparPrice#warnings()}, so a broken secondary field never costs the day's price.
+ */
 @Component
 public class SparPriceParser {
 
     private static final Logger log = LoggerFactory.getLogger(SparPriceParser.class);
 
-    private static final int MONEY_PRECISION = 10;
+    private static final BigDecimal MONEY_MAX = new BigDecimal("99999999.99");
     private static final int MONEY_SCALE = 2;
-    private static final int UNIT_PRICE_SCALE = 4;
-    private static final int UNIT_QUANTITY_SCALE = 3;
-    private static final int UNIT_PRICE_PRECISION = 12;
-    private static final int UNIT_QUANTITY_PRECISION = 10;
+    private static final Column UNIT_PRICE = new Column(12, 4);
+    private static final Column UNIT_QUANTITY = new Column(10, 3);
+    private static final Pattern ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
+    // Without it the tree holds floats as double: 6.3656499999999999 would arrive as 6.36565.
     private final ObjectMapper mapper = JsonMapper.builder()
-            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            // Default coercion would turn "inAngebot": 5 into true: an invented promo fact.
-            .withCoercionConfig(LogicalType.Boolean, cfg -> cfg
-                    .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
-                    .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
-                    .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
-                    .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
     public SparPrice parse(String requestedArticleId, String body) {
         Objects.requireNonNull(requestedArticleId, "requestedArticleId");
-        Payload payload = read(requestedArticleId, body);
+        JsonNode root = read(requestedArticleId, body);
 
-        if (!requestedArticleId.equals(payload.articleId())) {
-            throw new SparPriceParseException(requestedArticleId,
-                    "payload is for article " + payload.articleId(), null);
-        }
-        if (payload.calculatedPrice() == null) {
-            throw new SparPriceParseException(requestedArticleId, "calculatedPrice is missing", null);
+        String payloadId = articleId(requestedArticleId, root.get("articleId"));
+        if (!requestedArticleId.equals(payloadId)) {
+            throw new SparPriceParseException(requestedArticleId, "payload is for article " + payloadId, null);
         }
 
-        BigDecimal price = money(requestedArticleId, "calculatedPrice", payload.calculatedPrice());
-        BigDecimal statt = money(requestedArticleId, "stattPrice", payload.stattPrice());
-        BigDecimal omnibus = money(requestedArticleId, "omnibusPrice", payload.omnibusPrice());
+        BigDecimal price;
+        try {
+            price = requiredMoney(root.get("calculatedPrice"));
+        } catch (IllegalArgumentException e) {
+            throw new SparPriceParseException(requestedArticleId, "calculatedPrice " + e.getMessage(), null);
+        }
 
-        List<String> warnings = new ArrayList<>();
-        ComparisonPrice comparison = comparison(requestedArticleId, payload.comparisonPrice(), warnings);
-        Flags flags = payload.aktionsKennzeichen() == null ? Flags.NONE : payload.aktionsKennzeichen();
-        PreisGesenkt reduced = flags.preisGesenkt() == null ? PreisGesenkt.NONE : flags.preisGesenkt();
-        boolean isReduced = Boolean.TRUE.equals(reduced.isPreisGesenkt());
+        Warnings warnings = new Warnings(requestedArticleId);
+        JsonNode statt = root.get("stattPrice");
+        BigDecimal regularPrice = isAbsent(statt) ? price : warnings.optional("stattPrice", () -> requiredMoney(statt));
+        BigDecimal omnibus = warnings.optional("omnibusPrice", () -> optionalMoney(root.get("omnibusPrice")));
+        ComparisonPrice comparison = warnings.optional("comparisonPrice", () -> comparison(root.get("comparisonPrice")));
+        LocalDate forDate = warnings.optional("forDate", () -> date(root.get("forDate")));
+
+        JsonNode flags = warnings.optional("aktionsKennzeichen", () -> object(root.get("aktionsKennzeichen")));
+        JsonNode reduced = flags == null ? null
+                : warnings.optional("preisGesenkt", () -> object(flags.get("preisGesenkt")));
+        Boolean isReduced = flag(warnings, reduced, "isPreisGesenkt");
+        String reason = reduced == null ? null
+                : warnings.optional("preisGesenktType", () -> text(reduced.get("preisGesenktType")));
 
         return new SparPrice(
-                payload.articleId(),
+                payloadId,
                 price,
-                statt != null ? statt : price,
+                regularPrice,
                 omnibus,
                 comparison == null ? null : comparison.price(),
                 comparison == null ? null : comparison.quantity(),
                 comparison == null ? null : comparison.unit(),
-                date(requestedArticleId, "forDate", payload.forDate()),
-                flags.inAngebot(),
-                flags.hasAktionsPrice(),
-                flags.immerBillig(),
-                reduced.isPreisGesenkt(),
-                date(requestedArticleId, "preisGesenktAb", reduced.preisGesenktAb()),
-                isReduced ? reduced.preisGesenktType() : null,
-                flags.mengenRabatt(),
-                flags.prozentRabatt(),
-                flags.hasAppVoucher(),
-                warnings);
+                forDate,
+                flag(warnings, flags, "inAngebot"),
+                flag(warnings, flags, "hasAktionsPrice"),
+                flag(warnings, flags, "immerBillig"),
+                isReduced,
+                reduced == null ? null : warnings.optional("preisGesenktAb", () -> date(reduced.get("preisGesenktAb"))),
+                Boolean.TRUE.equals(isReduced) ? reason : null,
+                flag(warnings, flags, "mengenRabatt"),
+                flag(warnings, flags, "prozentRabatt"),
+                flag(warnings, flags, "hasAppVoucher"),
+                warnings.list());
     }
 
-    private Payload read(String articleId, String body) {
+    private JsonNode read(String articleId, String body) {
         if (body == null || body.isBlank()) {
             throw new SparPriceParseException(articleId, "response body is empty", null);
         }
-        Payload payload;
+        JsonNode root;
         try {
-            payload = mapper.readValue(body, Payload.class);
+            root = mapper.readTree(body);
         } catch (JacksonException e) {
-            throw new SparPriceParseException(articleId, "response is not a price payload: " + e.getOriginalMessage(), e);
+            throw new SparPriceParseException(articleId, "response is not JSON: " + e.getOriginalMessage(), e);
+        } catch (NumberFormatException e) {
+            throw new SparPriceParseException(articleId, "response holds a number beyond Jackson's limits: " + e.getMessage(), e);
         }
-        if (payload == null) {
-            throw new SparPriceParseException(articleId, "response body is JSON null", null);
+        if (root == null || !root.isObject()) {
+            throw new SparPriceParseException(articleId, "response is not a JSON object", null);
         }
-        return payload;
+        return root;
     }
 
-    private static BigDecimal money(String articleId, String field, BigDecimal value) {
-        if (value == null) {
+    private static String articleId(String requestedArticleId, JsonNode node) {
+        if (isAbsent(node)) {
             return null;
         }
+        if (node.isString()) {
+            return node.stringValue();
+        }
+        if (node.isIntegralNumber()) {
+            return node.asString();
+        }
+        throw new SparPriceParseException(requestedArticleId, "articleId is not a string or an integer: " + node, null);
+    }
+
+    private static boolean isAbsent(JsonNode node) {
+        return node == null || node.isNull();
+    }
+
+    private static BigDecimal optionalMoney(JsonNode node) {
+        return isAbsent(node) ? null : requiredMoney(node);
+    }
+
+    private static BigDecimal requiredMoney(JsonNode node) {
+        if (isAbsent(node)) {
+            throw new IllegalArgumentException("is missing");
+        }
+        BigDecimal value = number(node);
         if (value.signum() < 0) {
-            throw new SparPriceParseException(articleId, field + " is negative: " + value, null);
+            throw new IllegalArgumentException("is negative: " + value);
         }
         if (value.signum() == 0) {
-            throw new SparPriceParseException(articleId, field + " is zero", null);
+            throw new IllegalArgumentException("is zero");
         }
-        BigDecimal scaled;
-        try {
-            scaled = value.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
-        } catch (ArithmeticException e) {
-            throw new SparPriceParseException(articleId, field + " has more than 2 decimals: " + value, e);
+        if (value.compareTo(MONEY_MAX) > 0) {
+            throw new IllegalArgumentException("does not fit numeric(10,2): " + node);
         }
-        if (scaled.precision() > MONEY_PRECISION) {
-            throw new SparPriceParseException(articleId, field + " does not fit numeric(10,2): " + value, null);
+        if (value.stripTrailingZeros().scale() > MONEY_SCALE) {
+            throw new IllegalArgumentException("has more than 2 decimals: " + node);
         }
-        return scaled;
+        return value.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
     }
 
-    // Text, not LocalDate: Jackson would read a bare number as an epoch day and invent a date.
-    private static LocalDate date(String articleId, String field, String value) {
+    private static ComparisonPrice comparison(JsonNode node) {
+        JsonNode object = object(node);
+        if (object == null) {
+            return null;
+        }
+        return new ComparisonPrice(
+                UNIT_PRICE.fit(optionalNumber(object.get("price"))),
+                UNIT_QUANTITY.fit(optionalNumber(object.get("quantity"))),
+                text(object.get("unit")));
+    }
+
+    private static LocalDate date(JsonNode node) {
+        String value = text(node);
         if (value == null) {
             return null;
+        }
+        if (!ISO_DATE.matcher(value).matches()) {
+            throw new IllegalArgumentException("is not a YYYY-MM-DD date: '" + value + "'");
         }
         try {
             return LocalDate.parse(value);
         } catch (DateTimeParseException e) {
-            throw new SparPriceParseException(articleId, field + " is not a YYYY-MM-DD date: '" + value + "'", e);
+            throw new IllegalArgumentException("is not a calendar date: '" + value + "'");
         }
     }
 
-    private ComparisonPrice comparison(String articleId, JsonNode node, List<String> warnings) {
-        if (node == null || node.isNull()) {
+    private static Boolean flag(Warnings warnings, JsonNode parent, String name) {
+        if (parent == null) {
             return null;
         }
-        try {
-            ComparisonPrice raw = mapper.treeToValue(node, ComparisonPrice.class);
-            return new ComparisonPrice(
-                    scaled(raw.price(), UNIT_PRICE_SCALE, UNIT_PRICE_PRECISION),
-                    scaled(raw.quantity(), UNIT_QUANTITY_SCALE, UNIT_QUANTITY_PRECISION),
-                    raw.unit());
-        } catch (JacksonException | IllegalArgumentException e) {
-            String warning = "unreadable comparisonPrice " + node + " dropped, price kept: " + e.getMessage();
-            warnings.add(warning);
-            log.warn("Spar price for article {}: {}", articleId, warning);
-            return null;
-        }
+        JsonNode node = parent.get(name);
+        return warnings.optional(name, () -> {
+            if (isAbsent(node)) {
+                return null;
+            }
+            if (!node.isBoolean()) {
+                throw new IllegalArgumentException("is not a boolean: " + node);
+            }
+            return node.booleanValue();
+        });
     }
 
-    private static BigDecimal scaled(BigDecimal value, int scale, int precision) {
-        if (value == null) {
+    private static JsonNode object(JsonNode node) {
+        if (isAbsent(node)) {
             return null;
         }
-        BigDecimal scaled = value.setScale(scale, RoundingMode.HALF_UP);
-        if (scaled.precision() > precision) {
-            throw new IllegalArgumentException(value + " does not fit numeric(" + precision + "," + scale + ")");
+        if (!node.isObject()) {
+            throw new IllegalArgumentException("is not an object: " + node);
         }
-        return scaled;
+        return node;
     }
 
-    private record Payload(
-            String articleId,
-            BigDecimal calculatedPrice,
-            BigDecimal stattPrice,
-            BigDecimal omnibusPrice,
-            String forDate,
-            JsonNode comparisonPrice,
-            Flags aktionsKennzeichen) {
+    private static String text(JsonNode node) {
+        if (isAbsent(node)) {
+            return null;
+        }
+        if (!node.isString()) {
+            throw new IllegalArgumentException("is not a string: " + node);
+        }
+        return node.stringValue();
+    }
+
+    private static BigDecimal optionalNumber(JsonNode node) {
+        return isAbsent(node) ? null : number(node);
+    }
+
+    private static BigDecimal number(JsonNode node) {
+        if (!node.isNumber()) {
+            throw new IllegalArgumentException("is not a number: " + node);
+        }
+        return node.decimalValue();
     }
 
     private record ComparisonPrice(BigDecimal price, BigDecimal quantity, String unit) {
     }
 
-    private record Flags(
-            Boolean inAngebot,
-            Boolean hasAktionsPrice,
-            Boolean immerBillig,
-            Boolean mengenRabatt,
-            Boolean prozentRabatt,
-            Boolean hasAppVoucher,
-            PreisGesenkt preisGesenkt) {
+    private record Column(int precision, int scale) {
 
-        static final Flags NONE = new Flags(null, null, null, null, null, null, null);
+        // Checked before setScale: 1E10000000 would otherwise expand to ten million digits first.
+        BigDecimal fit(BigDecimal value) {
+            if (value == null) {
+                return null;
+            }
+            BigDecimal limit = BigDecimal.TEN.pow(precision - scale);
+            if (value.abs().compareTo(limit) >= 0) {
+                throw new IllegalArgumentException(value + " does not fit numeric(" + precision + "," + scale + ")");
+            }
+            BigDecimal halfUnit = new BigDecimal(5).scaleByPowerOfTen(-scale - 1);
+            if (value.abs().compareTo(halfUnit) < 0) {
+                return BigDecimal.ZERO.setScale(scale);
+            }
+            BigDecimal fitted = value.setScale(scale, RoundingMode.HALF_UP);
+            if (fitted.abs().compareTo(limit) >= 0) {
+                throw new IllegalArgumentException(value + " does not fit numeric(" + precision + "," + scale + ")");
+            }
+            return fitted;
+        }
     }
 
-    private record PreisGesenkt(Boolean isPreisGesenkt, String preisGesenktAb, String preisGesenktType) {
+    private static final class Warnings {
 
-        static final PreisGesenkt NONE = new PreisGesenkt(null, null, null);
+        private final String articleId;
+        private final List<String> list = new ArrayList<>();
+
+        Warnings(String articleId) {
+            this.articleId = articleId;
+        }
+
+        <T> T optional(String field, Supplier<T> parse) {
+            try {
+                return parse.get();
+            } catch (IllegalArgumentException | ArithmeticException e) {
+                String warning = field + " " + e.getMessage() + ": dropped, price kept";
+                list.add(warning);
+                log.warn("Spar price for article {}: {}", articleId, warning);
+                return null;
+            }
+        }
+
+        List<String> list() {
+            return list;
+        }
     }
 }
