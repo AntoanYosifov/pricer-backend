@@ -4,66 +4,52 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.ok;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.antdevrealm.pricer_backend.ingestion.archive.RawPayloadArchive;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
 
-class SparPriceClientTest {
+class SparPriceHttpClientTest {
 
     private static final String ROUTE = "/ecom/pw/v1/price/v2/store/at";
     private static final String BUTTER = "2020001016297";
     private static final String OUTLET = "8999";
     private static final String USER_AGENT = "pricer-test (+https://example.org/contact)";
-    private static final Clock CLOCK =
-            Clock.fixed(Instant.parse("2026-12-13T05:30:00Z"), ZoneId.of("Europe/Vienna"));
 
     @RegisterExtension
     static WireMockExtension spar = WireMockExtension.newInstance()
             .options(wireMockConfig().dynamicPort())
             .build();
 
-    @TempDir
-    Path archiveRoot;
-
-    private SparPriceClient client(Path root, String priceUrl) {
+    private static SparPriceHttpClient client(String priceUrl) {
         SparApiProperties properties =
                 new SparApiProperties(priceUrl, USER_AGENT, Duration.ofSeconds(1), Duration.ofMillis(500));
-        return new SparPriceClient(RestClient.builder(), properties, new SparPriceParser(),
-                new RawPayloadArchive(root), CLOCK);
+        return new SparPriceHttpClient(RestClient.builder(), properties);
     }
 
-    private SparPriceClient client() {
-        return client(archiveRoot, spar.baseUrl() + ROUTE);
+    private static SparPriceHttpClient client() {
+        return client(spar.baseUrl() + ROUTE);
     }
 
-    private Path archived(String articleId) {
-        return archiveRoot.resolve("spar/price/2026-12-13/" + OUTLET + "/" + articleId + ".json");
+    private static byte[] fixture() throws IOException {
+        return Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-butter-2020001016297.json"));
     }
 
-    private static String fixture(String name) throws IOException {
-        return Files.readString(Path.of("src/test/resources/fixtures/spar/" + name), StandardCharsets.UTF_8);
-    }
-
-    private static void stub(String articleId, com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder response) {
+    private static void stub(String articleId, ResponseDefinitionBuilder response) {
         spar.stubFor(get(urlPathEqualTo(ROUTE))
                 .withQueryParam("articleId", equalTo(articleId))
                 .withQueryParam("outlet", equalTo(OUTLET))
@@ -71,16 +57,14 @@ class SparPriceClientTest {
     }
 
     @Test
-    void fetchesParsesAndArchivesTheRawBody() throws IOException {
-        String body = fixture("price-butter-2020001016297.json");
-        stub(BUTTER, okJson(body).withHeader("x-remaining-requests", "997"));
+    void sendsTheRequestAndReturnsTheExactBytesAndBudget() throws IOException {
+        byte[] body = fixture();
+        stub(BUTTER, ok().withBody(body).withHeader("x-remaining-requests", "997"));
 
-        SparPriceResponse response = client().fetch(BUTTER, OUTLET);
+        SparPriceHttpResponse response = client().get(BUTTER, OUTLET);
 
-        assertThat(response.price().articleId()).isEqualTo(BUTTER);
-        assertThat(response.price().price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(response.body()).isEqualTo(body);
         assertThat(response.remainingRequests()).isEqualTo(997);
-        assertThat(Files.readString(archived(BUTTER))).isEqualTo(body);
         spar.verify(getRequestedFor(urlPathEqualTo(ROUTE))
                 .withQueryParam("articleId", equalTo(BUTTER))
                 .withQueryParam("outlet", equalTo(OUTLET))
@@ -88,57 +72,54 @@ class SparPriceClientTest {
     }
 
     @Test
-    void sendsTheArticleIdExactlyAsStored() throws IOException {
+    void sendsTheArticleIdExactlyAsStored() {
         String leadingZeros = "0020001016297";
-        String body = fixture("price-butter-2020001016297.json").replace(BUTTER, leadingZeros);
-        stub(leadingZeros, okJson(body).withHeader("x-remaining-requests", "1000"));
+        stub(leadingZeros, ok("{}"));
 
-        assertThat(client().fetch(leadingZeros, OUTLET).price().articleId()).isEqualTo(leadingZeros);
+        client().get(leadingZeros, OUTLET);
+
+        spar.verify(getRequestedFor(urlPathEqualTo(ROUTE)).withQueryParam("articleId", equalTo(leadingZeros)));
     }
 
     @Test
-    void missingBudgetHeaderIsNullNotAFailure() throws IOException {
-        stub(BUTTER, okJson(fixture("price-butter-2020001016297.json")));
+    void anEmptyBodyIsEmptyBytesNotNull() {
+        stub(BUTTER, ok());
 
-        assertThat(client().fetch(BUTTER, OUTLET).remainingRequests()).isNull();
+        assertThat(client().get(BUTTER, OUTLET).body()).isEmpty();
     }
 
     @Test
-    void unreadableBudgetHeaderIsNullNotAFailure() throws IOException {
-        String body = fixture("price-butter-2020001016297.json");
-        for (String header : new String[] {"many", "-1", "1.5", ""}) {
-            stub(BUTTER, okJson(body).withHeader("x-remaining-requests", header));
+    void missingBudgetHeaderIsNullNotAFailure() {
+        stub(BUTTER, ok("{}"));
 
-            assertThat(client().fetch(BUTTER, OUTLET).remainingRequests()).as(header).isNull();
-        }
+        assertThat(client().get(BUTTER, OUTLET).remainingRequests()).isNull();
     }
 
-    @Test
-    void notFoundIsATypedFailureWithTheStatus() {
-        stub(BUTTER, aResponse().withStatus(404));
+    @ParameterizedTest
+    @ValueSource(strings = {"many", "-1", "1.5", ""})
+    void unreadableBudgetHeaderIsNullNotAFailure(String header) {
+        stub(BUTTER, ok("{}").withHeader("x-remaining-requests", header));
 
-        assertThatThrownBy(() -> client().fetch(BUTTER, OUTLET))
+        assertThat(client().get(BUTTER, OUTLET).remainingRequests()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {404, 429, 500, 503})
+    void nonSuccessIsATypedFailureWithTheStatus(int status) {
+        stub(BUTTER, aResponse().withStatus(status));
+
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
                 .isInstanceOfSatisfying(SparPriceFetchException.class, e -> {
                     assertThat(e.articleId()).isEqualTo(BUTTER);
-                    assertThat(e.httpStatus()).isEqualTo(404);
+                    assertThat(e.httpStatus()).isEqualTo(status);
                 });
-        assertThat(archived(BUTTER)).doesNotExist();
     }
 
     @Test
-    void serverErrorIsATypedFailureWithTheStatus() {
-        stub(BUTTER, aResponse().withStatus(500));
+    void readTimeoutIsATypedFailureWithoutStatus() {
+        stub(BUTTER, ok("{}").withFixedDelay(2_000));
 
-        assertThatThrownBy(() -> client().fetch(BUTTER, OUTLET))
-                .isInstanceOfSatisfying(SparPriceFetchException.class,
-                        e -> assertThat(e.httpStatus()).isEqualTo(500));
-    }
-
-    @Test
-    void readTimeoutIsATypedFailureWithoutStatus() throws IOException {
-        stub(BUTTER, okJson(fixture("price-butter-2020001016297.json")).withFixedDelay(2_000));
-
-        assertThatThrownBy(() -> client().fetch(BUTTER, OUTLET))
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
                 .isInstanceOfSatisfying(SparPriceFetchException.class, e -> {
                     assertThat(e.articleId()).isEqualTo(BUTTER);
                     assertThat(e.httpStatus()).isNull();
@@ -149,33 +130,13 @@ class SparPriceClientTest {
     void brokenConnectionIsATypedFailure() {
         stub(BUTTER, aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
 
-        assertThatThrownBy(() -> client().fetch(BUTTER, OUTLET))
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
                 .isInstanceOf(SparPriceFetchException.class);
     }
 
     @Test
-    void unparseableBodyIsStillArchived() throws IOException {
-        stub(BUTTER, okJson("<html>maintenance</html>").withHeader("x-remaining-requests", "999"));
-
-        assertThatThrownBy(() -> client().fetch(BUTTER, OUTLET))
-                .isInstanceOfSatisfying(SparPriceParseException.class,
-                        e -> assertThat(e.articleId()).isEqualTo(BUTTER));
-        assertThat(Files.readString(archived(BUTTER))).isEqualTo("<html>maintenance</html>");
-    }
-
-    @Test
-    void archiveFailureFailsTheArticleBeforeParsing() throws IOException {
-        Path notADirectory = Files.writeString(archiveRoot.resolve("blocker"), "x");
-        stub(BUTTER, okJson("not even json").withHeader("x-remaining-requests", "999"));
-
-        assertThatThrownBy(() -> client(notADirectory, spar.baseUrl() + ROUTE).fetch(BUTTER, OUTLET))
-                .isInstanceOfSatisfying(SparPriceFetchException.class,
-                        e -> assertThat(e.articleId()).isEqualTo(BUTTER));
-    }
-
-    @Test
     void blankPriceUrlRefusesToFetch() {
-        assertThatThrownBy(() -> client(archiveRoot, "").fetch(BUTTER, OUTLET))
+        assertThatThrownBy(() -> client("").get(BUTTER, OUTLET))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("opt-in");
         assertThat(spar.getAllServeEvents()).isEmpty();
