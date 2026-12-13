@@ -52,6 +52,10 @@ public class SparPriceHttpClient {
         } catch (RestClientException e) {
             throw new SparPriceFetchException(articleId, null, e.getMessage(), e);
         }
+        // RestClient only raises on 4xx/5xx, and redirects are not followed: a 3xx would arrive here as success.
+        if (!response.getStatusCode().is2xxSuccessful()) {
+            throw new SparPriceFetchException(articleId, response.getStatusCode().value(), "not a 2xx response", null);
+        }
 
         byte[] body = response.getBody() == null ? new byte[0] : response.getBody();
         return new SparPriceHttpResponse(body, remainingRequests(response.getHeaders(), articleId));
