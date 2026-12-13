@@ -44,9 +44,6 @@ public class SparPriceParser {
         }
 
         BigDecimal price = money(requestedArticleId, "calculatedPrice", payload.calculatedPrice());
-        if (price.signum() == 0) {
-            throw new SparPriceParseException(requestedArticleId, "calculatedPrice is zero", null);
-        }
         BigDecimal statt = money(requestedArticleId, "stattPrice", payload.stattPrice());
         BigDecimal omnibus = money(requestedArticleId, "omnibusPrice", payload.omnibusPrice());
 
@@ -97,6 +94,9 @@ public class SparPriceParser {
         }
         if (value.signum() < 0) {
             throw new SparPriceParseException(articleId, field + " is negative: " + value, null);
+        }
+        if (value.signum() == 0) {
+            throw new SparPriceParseException(articleId, field + " is zero", null);
         }
         BigDecimal scaled;
         try {
