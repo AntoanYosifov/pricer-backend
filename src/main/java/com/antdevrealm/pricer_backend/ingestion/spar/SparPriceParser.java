@@ -1,8 +1,11 @@
 package com.antdevrealm.pricer_backend.ingestion.spar;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -14,10 +17,14 @@ import java.util.Objects;
 @Component
 public class SparPriceParser {
 
+    private static final Logger log = LoggerFactory.getLogger(SparPriceParser.class);
+
     private static final int MONEY_PRECISION = 10;
     private static final int MONEY_SCALE = 2;
     private static final int UNIT_PRICE_SCALE = 4;
     private static final int UNIT_QUANTITY_SCALE = 3;
+    private static final int UNIT_PRICE_PRECISION = 12;
+    private static final int UNIT_QUANTITY_PRECISION = 10;
 
     private final ObjectMapper mapper = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -42,7 +49,7 @@ public class SparPriceParser {
         BigDecimal statt = money(requestedArticleId, "stattPrice", payload.stattPrice());
         BigDecimal omnibus = money(requestedArticleId, "omnibusPrice", payload.omnibusPrice());
 
-        ComparisonPrice comparison = payload.comparisonPrice();
+        ComparisonPrice comparison = comparison(requestedArticleId, payload.comparisonPrice());
         Flags flags = payload.aktionsKennzeichen() == null ? Flags.NONE : payload.aktionsKennzeichen();
         PreisGesenkt reduced = flags.preisGesenkt() == null ? PreisGesenkt.NONE : flags.preisGesenkt();
         boolean isReduced = Boolean.TRUE.equals(reduced.isPreisGesenkt());
@@ -52,8 +59,8 @@ public class SparPriceParser {
                 price,
                 statt != null ? statt : price,
                 omnibus,
-                comparison == null ? null : scaled(comparison.price(), UNIT_PRICE_SCALE),
-                comparison == null ? null : scaled(comparison.quantity(), UNIT_QUANTITY_SCALE),
+                comparison == null ? null : comparison.price(),
+                comparison == null ? null : comparison.quantity(),
                 comparison == null ? null : comparison.unit(),
                 payload.forDate(),
                 flags.inAngebot(),
@@ -102,8 +109,32 @@ public class SparPriceParser {
         return scaled;
     }
 
-    private static BigDecimal scaled(BigDecimal value, int scale) {
-        return value == null ? null : value.setScale(scale, RoundingMode.HALF_UP);
+    private ComparisonPrice comparison(String articleId, JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        try {
+            ComparisonPrice raw = mapper.treeToValue(node, ComparisonPrice.class);
+            return new ComparisonPrice(
+                    scaled(raw.price(), UNIT_PRICE_SCALE, UNIT_PRICE_PRECISION),
+                    scaled(raw.quantity(), UNIT_QUANTITY_SCALE, UNIT_QUANTITY_PRECISION),
+                    raw.unit());
+        } catch (JacksonException | IllegalArgumentException e) {
+            log.warn("Spar price for article {}: unreadable comparisonPrice {} dropped, price kept: {}",
+                    articleId, node, e.getMessage());
+            return null;
+        }
+    }
+
+    private static BigDecimal scaled(BigDecimal value, int scale, int precision) {
+        if (value == null) {
+            return null;
+        }
+        BigDecimal scaled = value.setScale(scale, RoundingMode.HALF_UP);
+        if (scaled.precision() > precision) {
+            throw new IllegalArgumentException(value + " does not fit numeric(" + precision + "," + scale + ")");
+        }
+        return scaled;
     }
 
     private record Payload(
@@ -112,7 +143,7 @@ public class SparPriceParser {
             BigDecimal stattPrice,
             BigDecimal omnibusPrice,
             LocalDate forDate,
-            ComparisonPrice comparisonPrice,
+            JsonNode comparisonPrice,
             Flags aktionsKennzeichen) {
     }
 
