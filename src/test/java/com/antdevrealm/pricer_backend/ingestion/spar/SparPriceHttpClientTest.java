@@ -141,4 +141,15 @@ class SparPriceHttpClientTest {
                 .hasMessageContaining("opt-in");
         assertThat(spar.getAllServeEvents()).isEmpty();
     }
+
+    @Test
+    void priceUrlWithAQueryRefusesToFetchAndDoesNotEchoTheUrl() {
+        String withQuery = spar.baseUrl() + ROUTE + "?articleId=1&outlet=2";
+
+        assertThatThrownBy(() -> client(withQuery).get(BUTTER, OUTLET))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("without a query")
+                .hasMessageNotContaining(spar.baseUrl());
+        assertThat(spar.getAllServeEvents()).isEmpty();
+    }
 }
