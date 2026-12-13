@@ -39,6 +39,34 @@ class RawPayloadArchiveTest {
     }
 
     @Test
+    void aFailedRewriteLeavesTheEarlierBodyIntact() throws IOException {
+        RawPayloadArchive archive = new RawPayloadArchive(root);
+        List<String> segments = List.of("spar", "1.json");
+        Path stored = archive.store(segments, "morning".getBytes());
+        Path directory = stored.getParent();
+        directory.toFile().setWritable(false);
+        try {
+            assertThatThrownBy(() -> archive.store(segments, "evening".getBytes())).isInstanceOf(IOException.class);
+        } finally {
+            directory.toFile().setWritable(true);
+        }
+
+        assertThat(Files.readString(stored)).isEqualTo("morning");
+    }
+
+    @Test
+    void aFailedMoveLeavesNoTemporaryFileBehind() throws IOException {
+        Path occupied = Files.createDirectories(root.resolve("spar/1.json/child"));
+
+        assertThatThrownBy(() -> new RawPayloadArchive(root).store(List.of("spar", "1.json"), "x".getBytes()))
+                .isInstanceOf(IOException.class);
+
+        try (var entries = Files.list(root.resolve("spar"))) {
+            assertThat(entries).containsExactly(occupied.getParent());
+        }
+    }
+
+    @Test
     void storesAnEmptyBody() throws IOException {
         Path stored = new RawPayloadArchive(root).store(List.of("empty.json"), new byte[0]);
 
