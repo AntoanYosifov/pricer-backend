@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
 
 @Component
@@ -62,12 +63,12 @@ public class SparPriceParser {
                 comparison == null ? null : comparison.price(),
                 comparison == null ? null : comparison.quantity(),
                 comparison == null ? null : comparison.unit(),
-                payload.forDate(),
+                date(requestedArticleId, "forDate", payload.forDate()),
                 flags.inAngebot(),
                 flags.hasAktionsPrice(),
                 flags.immerBillig(),
                 reduced.isPreisGesenkt(),
-                reduced.preisGesenktAb(),
+                date(requestedArticleId, "preisGesenktAb", reduced.preisGesenktAb()),
                 isReduced ? reduced.preisGesenktType() : null,
                 flags.mengenRabatt(),
                 flags.prozentRabatt(),
@@ -109,6 +110,18 @@ public class SparPriceParser {
         return scaled;
     }
 
+    // Text, not LocalDate: Jackson would read a bare number as an epoch day and invent a date.
+    private static LocalDate date(String articleId, String field, String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new SparPriceParseException(articleId, field + " is not a YYYY-MM-DD date: '" + value + "'", e);
+        }
+    }
+
     private ComparisonPrice comparison(String articleId, JsonNode node) {
         if (node == null || node.isNull()) {
             return null;
@@ -142,7 +155,7 @@ public class SparPriceParser {
             BigDecimal calculatedPrice,
             BigDecimal stattPrice,
             BigDecimal omnibusPrice,
-            LocalDate forDate,
+            String forDate,
             JsonNode comparisonPrice,
             Flags aktionsKennzeichen) {
     }
@@ -162,7 +175,7 @@ public class SparPriceParser {
         static final Flags NONE = new Flags(null, null, null, null, null, null, null);
     }
 
-    private record PreisGesenkt(Boolean isPreisGesenkt, LocalDate preisGesenktAb, String preisGesenktType) {
+    private record PreisGesenkt(Boolean isPreisGesenkt, String preisGesenktAb, String preisGesenktType) {
 
         static final PreisGesenkt NONE = new PreisGesenkt(null, null, null);
     }
