@@ -13,7 +13,8 @@ every decision made later is traceable from that issue.
 1. **Source.** Read the carry-forward notes for this unit (CLAUDE.md → *Read at session start*
    names the running log) and the docs CLAUDE.md lists for the area. Settled decisions from chat
    count too.
-2. **Scope.** One self-contained unit. Name what is out of scope and why. If a decision the
+2. **Scope.** One self-contained unit, sized per CLAUDE.md → *Unit size*: reviewable in one pass.
+   Too big → propose a split along dependencies. Name what is out of scope and why. If a decision the
    criteria depend on is still open, ask it in chat first: one recommendation, not a survey.
 3. **Fill the repo's issue template** (the matching form in the issue templates folder):
    - **Goal:** what exists when it's done, 1–2 sentences.

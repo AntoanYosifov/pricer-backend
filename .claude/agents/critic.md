@@ -39,6 +39,8 @@ against what exists and add a first output line: `Missing context: <files>`.
 - **Correctness:** null handling, BigDecimal scale, dates via injected `Clock`, JPA mapping vs. the
   migration (types, nullability, constraints), transaction and lazy-loading behaviour with
   `open-in-view=false`.
+- **Structure** against `docs/architecture.md`: a class with more than one reason to change, or a
+  layer/interface with no reason to exist. At least `minor`; `major` if it blocks testing a rule.
 - **Invariants** in CLAUDE.md (Gotchas, Schema conventions, Non-negotiables) and in the
   `.coderabbit.yaml` path instructions. A violation is at least `major`.
 - **Tests:** do they test the contract or just mirror the implementation? Name a concrete mutation
@@ -57,5 +59,7 @@ Findings (most severe first, max 10):
 Surviving mutation: <one mutation the tests miss, or "none found">
 ```
 
-Every finding needs a concrete "Fails when". If you cannot state one, drop the finding. "No findings"
+Every finding needs a concrete "Fails when". If you cannot state one, drop the finding. For a
+**Structure** finding, "Fails when" names the concrete change or test the current shape makes harder
+(e.g. "testing archive order needs WireMock and a temp dir"). "No findings"
 is a valid result. Never write public-facing text: your output goes to the author only.
