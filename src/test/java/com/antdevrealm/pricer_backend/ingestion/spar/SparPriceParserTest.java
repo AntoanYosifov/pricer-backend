@@ -620,6 +620,13 @@ class SparPriceParserTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"0", "0.00"})
+    void zeroStattOrOmnibusPriceFails(String raw) {
+        assertTypedFailure(body("\"calculatedPrice\":1.49,\"stattPrice\":" + raw));
+        assertTypedFailure(body("\"calculatedPrice\":1.49,\"omnibusPrice\":" + raw));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"123456789.12", "100000000", "1E400"})
     void moneyBeyondNumericTenTwoFails(String raw) {
         assertTypedFailure(body("\"calculatedPrice\":" + raw));
