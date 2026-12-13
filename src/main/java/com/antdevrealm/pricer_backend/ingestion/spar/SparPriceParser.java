@@ -35,6 +35,9 @@ public class SparPriceParser {
         }
 
         BigDecimal price = money(requestedArticleId, "calculatedPrice", payload.calculatedPrice());
+        if (price.signum() == 0) {
+            throw new SparPriceParseException(requestedArticleId, "calculatedPrice is zero", null);
+        }
         BigDecimal statt = money(requestedArticleId, "stattPrice", payload.stattPrice());
         BigDecimal omnibus = money(requestedArticleId, "omnibusPrice", payload.omnibusPrice());
 
