@@ -65,6 +65,9 @@ public class SparPriceHttpClient {
         if (priceUrl == null || priceUrl.isBlank()) {
             throw new IllegalStateException("spar.api.price-url is not set: Spar ingestion is opt-in");
         }
+        if (priceUrl.contains("?")) {
+            throw new IllegalStateException("spar.api.price-url must be the route only, without a query");
+        }
         return UriComponentsBuilder.fromUriString(priceUrl)
                 .queryParam("articleId", "{articleId}")
                 .queryParam("outlet", "{outlet}")
