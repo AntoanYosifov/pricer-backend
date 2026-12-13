@@ -14,7 +14,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -674,23 +673,6 @@ class SparPriceParserTest {
 
     // ---------------------------------------------------------------- round 2: adversarial additions
 
-    /**
-     * Either the typed exception for this article, or a record - but never any other exception
-     * type. Used where the issue does not say which of the two is right.
-     */
-    private void assertRecordOrTypedFailure(String body, Consumer<SparPrice> ifRecord) {
-        SparPrice p;
-        try {
-            p = parse(body);
-        } catch (SparPriceParseException e) {
-            assertThat(e.articleId()).isEqualTo(ID);
-            assertThat(e).hasMessageContaining(ID);
-            return;
-        }
-        assertThat(p).isNotNull();
-        ifRecord.accept(p);
-    }
-
     private static String cmp(String price, String quantity) {
         return "\"calculatedPrice\":1.59,\"comparisonPrice\":{\"price\":" + price + ",\"quantity\":" + quantity
                 + ",\"unit\":\"kg\"}";
@@ -845,11 +827,8 @@ class SparPriceParserTest {
     }
 
     @Test
-    void numberLiteralFarBeyondAnyPriceInComparisonPriceNeverEscapesRaw() {
-        assertRecordOrTypedFailure(body(cmp("9".repeat(5000), "1")), p -> {
-            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
-            assertThat(p.sourceUnitPrice()).isNull();
-        });
+    void numberLiteralFarBeyondAnyPriceInComparisonPriceFailsTheWholeParse() {
+        assertTypedFailure(body(cmp("9".repeat(5000), "1")));
     }
 
     @Test
@@ -951,9 +930,8 @@ class SparPriceParserTest {
     }
 
     @Test
-    void numericForDateNeverBecomesAnInventedDate() {
-        assertRecordOrTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":20261114"),
-                p -> assertThat(p.sourcePriceDate()).isNull());
+    void numericForDateFails() {
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":20261114"));
     }
 
     // promo flags
@@ -1012,46 +990,27 @@ class SparPriceParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"\"yes\"", "\"\"", "5", "[]", "{}", "[true]"})
-    void aGarbageFlagValueNeverBecomesFalseAndNeverEscapesRaw(String raw) {
-        assertRecordOrTypedFailure(promo("\"inAngebot\":" + raw), p -> {
-            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
-            assertThat(p.onPromotion()).isNotEqualTo(Boolean.FALSE);
-        });
+    void aGarbageFlagValueFails(String raw) {
+        assertTypedFailure(promo("\"inAngebot\":" + raw));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"x\"", "5", "true", "[]", "[{\"inAngebot\":true}]"})
-    void aktionsKennzeichenOfTheWrongShapeNeverBecomesFalseFlagsAndNeverEscapesRaw(String raw) {
-        assertRecordOrTypedFailure(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw), p -> {
-            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
-            assertThat(p.onPromotion()).isNull();
-            assertThat(p.hasPromotionPrice()).isNull();
-            assertThat(p.everydayLowPrice()).isNull();
-            assertThat(p.multibuyDiscount()).isNull();
-            assertThat(p.percentageDiscount()).isNull();
-            assertThat(p.appVoucher()).isNull();
-            assertThat(p.priceReduced()).isNull();
-        });
+    void aktionsKennzeichenOfTheWrongShapeFails(String raw) {
+        assertTypedFailure(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"x\"", "5", "true", "[]"})
-    void preisGesenktOfTheWrongShapeNeverBecomesAFalseFlagAndNeverEscapesRaw(String raw) {
-        assertRecordOrTypedFailure(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw), p -> {
-            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
-            assertThat(p.priceReduced()).isNotEqualTo(Boolean.FALSE);
-            assertThat(p.priceReductionReason()).isNull();
-        });
+    void preisGesenktOfTheWrongShapeFails(String raw) {
+        assertTypedFailure(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"garbage\"", "\"2026-13-01\"", "\"01.07.2026\"", "20260701"})
-    void aMalformedPriceReducedSinceNeverEscapesRawAndNeverInventsADate(String raw) {
-        assertRecordOrTypedFailure(promo(
-                "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktAb\":" + raw + "}"), p -> {
-            assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
-            assertThat(p.priceReducedSince()).isNull();
-        });
+    void aMalformedPriceReducedSinceFails(String raw) {
+        assertTypedFailure(promo(
+                "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktAb\":" + raw + "}"));
     }
 
     // real fixtures: every promo field, not just the ones the issue names
