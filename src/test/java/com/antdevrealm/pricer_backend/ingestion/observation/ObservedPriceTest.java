@@ -108,6 +108,18 @@ class ObservedPriceTest {
     }
 
     @Test
+    void rejectsANulCharacterInEachTextFieldNamingIt() {
+        assertThatThrownBy(() -> new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+                new BigDecimal("1.99"), null, null, null, null, "K\0g",
+                null, null, null, null, null, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("sourceUnit");
+        assertThatThrownBy(() -> new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+                new BigDecimal("1.99"), null, null, null, null, null,
+                null, null, null, true, null, "MW\0ST", null, null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("priceReductionReason");
+    }
+
+    @Test
     void acceptsAllOptionalFieldsAsNull() {
         ObservedPrice observed = withPrices(null, null, null);
 
