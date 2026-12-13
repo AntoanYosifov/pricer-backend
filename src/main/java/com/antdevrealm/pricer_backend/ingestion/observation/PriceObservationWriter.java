@@ -31,6 +31,8 @@ public class PriceObservationWriter {
                 :priceReduced, :priceReducedSince, :priceReductionReason,
                 :multibuyDiscount, :percentageDiscount, :appVoucher)
             ON CONFLICT (retailer_product_id, outlet_id, observed_on) DO UPDATE SET
+                unit_price             = CASE WHEN price_observation.price IS DISTINCT FROM EXCLUDED.price
+                                              THEN NULL ELSE price_observation.unit_price END,
                 fetched_at             = EXCLUDED.fetched_at,
                 ingestion_run_id       = EXCLUDED.ingestion_run_id,
                 source_price_date      = EXCLUDED.source_price_date,
