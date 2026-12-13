@@ -219,6 +219,38 @@ class PriceObservationWriterTest {
         assertThat(rowCount()).isZero();
     }
 
+    @Test
+    void aChangedPriceClearsAUnitPriceComputedFromTheOldOne() {
+        writer.write(List.of(sparse(outlet, DAY, FETCHED, run, new BigDecimal("1.99"))));
+        jdbc.update("UPDATE price_observation SET unit_price = 7.9600");
+
+        writer.write(List.of(sparse(outlet, DAY, FETCHED, laterRun, new BigDecimal("2.49"))));
+
+        assertThat(onlyRow().unitPrice()).isNull();
+    }
+
+    @Test
+    void aPriceThatDisappearsClearsTheUnitPrice() {
+        writer.write(List.of(sparse(outlet, DAY, FETCHED, run, new BigDecimal("1.99"))));
+        jdbc.update("UPDATE price_observation SET unit_price = 7.9600");
+
+        writer.write(List.of(sparse(outlet, DAY, FETCHED, laterRun, null)));
+
+        StoredRow row = onlyRow();
+        assertThat(row.status()).isEqualTo("UNAVAILABLE");
+        assertThat(row.unitPrice()).isNull();
+    }
+
+    @Test
+    void theSamePriceAtAnotherScaleKeepsTheUnitPrice() {
+        writer.write(List.of(sparse(outlet, DAY, FETCHED, run, new BigDecimal("1.99"))));
+        jdbc.update("UPDATE price_observation SET unit_price = 7.9600");
+
+        writer.write(List.of(sparse(outlet, DAY, FETCHED, laterRun, new BigDecimal("1.990"))));
+
+        assertThat(onlyRow().unitPrice()).isEqualByComparingTo("7.96");
+    }
+
     // One flag TRUE at a time: two flag columns swapped in the SQL or the bindings would show up
     // here, not in a row where several flags carry the same value.
     @ParameterizedTest
