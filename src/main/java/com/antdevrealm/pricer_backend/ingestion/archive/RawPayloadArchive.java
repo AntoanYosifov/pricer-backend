@@ -14,7 +14,7 @@ public class RawPayloadArchive {
 
     private final Path root;
 
-    public RawPayloadArchive(@Value("${pricer.ingestion.archive-dir:var/raw}") Path root) {
+    public RawPayloadArchive(@Value("${pricer.ingestion.archive-dir}") Path root) {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
     }
 
