@@ -14,6 +14,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -60,14 +61,76 @@ class SparPriceParserTest {
         assertTypedFailure(ID, body);
     }
 
+    // review fixes, PR #23
+
     @Test
-    void negativeStattPriceFails() {
-        assertTypedFailure(body("\"calculatedPrice\":1.19,\"stattPrice\":-1.59"));
+    void comparisonPriceIsRoundedFromTheExactDecimalNeverThroughADouble() {
+        SparPrice p = parse(body(cmp("6.3656499999999999", "1")));
+
+        assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.3656"));
     }
 
     @Test
-    void negativeOmnibusPriceFails() {
-        assertTypedFailure(body("\"calculatedPrice\":1.19,\"omnibusPrice\":-1.49"));
+    void hugeExponentInCalculatedPriceFailsWithoutExpandingIt() {
+        assertTimeoutPreemptively(Duration.ofMillis(500),
+                () -> assertTypedFailure(body("\"calculatedPrice\":1E10000000")));
+    }
+
+    @Test
+    void hugeExponentInComparisonPriceIsDroppedWithoutExpandingIt() {
+        assertTimeoutPreemptively(Duration.ofMillis(500),
+                () -> assertDropped(body(cmp("1E10000000", "1")), "comparisonPrice", SparPrice::sourceUnitPrice));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+10000-01-01", "-0001-01-01", "+2026-11-14", "２０２６-11-14"})
+    void forDateWithASignedOrNonAsciiYearIsDropped(String forDate) {
+        assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""), "forDate",
+                SparPrice::sourcePriceDate);
+    }
+
+    @Test
+    void comparisonPriceSentAsAStringIsDroppedNeverARawException() {
+        assertDropped(body(cmp("\"1E999999999\"", "1")), "comparisonPrice", SparPrice::sourceUnitPrice);
+    }
+
+    @Test
+    void droppedStattPriceLeavesRegularPriceNullNotTheShelfPrice() {
+        SparPrice p = parse(body("\"calculatedPrice\":1.19,\"stattPrice\":\"1,59\""));
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.19"));
+        assertThat(p.regularPrice()).isNull();
+    }
+
+    @Test
+    void everyBrokenSecondaryFieldIsReportedSeparately() {
+        SparPrice p = parse("""
+                {"articleId":"1407969","calculatedPrice":1.59,"stattPrice":"x","omnibusPrice":-1,
+                 "forDate":"14.11.2026","comparisonPrice":"x",
+                 "aktionsKennzeichen":{"inAngebot":5,"immerBillig":true}}""");
+
+        assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
+        assertThat(p.everydayLowPrice()).isTrue();
+        assertThat(p.warnings()).extracting(w -> w.substring(0, w.indexOf(' ')))
+                .containsExactlyInAnyOrder("stattPrice", "omnibusPrice", "forDate", "comparisonPrice", "inAngebot");
+    }
+
+    private SparPrice assertDropped(String body, String field, Function<SparPrice, Object> droppedValue) {
+        SparPrice p = parse(body);
+        assertThat(p.price()).isNotNull();
+        assertThat(droppedValue.apply(p)).isNull();
+        assertThat(p.warnings()).singleElement().asString().startsWith(field + " ");
+        return p;
+    }
+
+    @Test
+    void negativeStattPriceIsDroppedAndThePriceKept() {
+        assertDropped(body("\"calculatedPrice\":1.19,\"stattPrice\":-1.59"), "stattPrice", SparPrice::regularPrice);
+    }
+
+    @Test
+    void negativeOmnibusPriceIsDroppedAndThePriceKept() {
+        assertDropped(body("\"calculatedPrice\":1.19,\"omnibusPrice\":-1.49"), "omnibusPrice", SparPrice::omnibusPrice);
     }
 
     @Test
@@ -204,13 +267,13 @@ class SparPriceParserTest {
     }
 
     @Test
-    void stattPriceWithMoreThanTwoDecimalsFails() {
-        assertTypedFailure(body("\"calculatedPrice\":1.19,\"stattPrice\":1.599"));
+    void stattPriceWithMoreThanTwoDecimalsIsDroppedAndThePriceKept() {
+        assertDropped(body("\"calculatedPrice\":1.19,\"stattPrice\":1.599"), "stattPrice", SparPrice::regularPrice);
     }
 
     @Test
-    void omnibusPriceWithMoreThanTwoDecimalsFails() {
-        assertTypedFailure(body("\"calculatedPrice\":1.19,\"omnibusPrice\":1.495"));
+    void omnibusPriceWithMoreThanTwoDecimalsIsDroppedAndThePriceKept() {
+        assertDropped(body("\"calculatedPrice\":1.19,\"omnibusPrice\":1.495"), "omnibusPrice", SparPrice::omnibusPrice);
     }
 
     @Test
@@ -290,8 +353,9 @@ class SparPriceParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"2026-13-45", "14.11.2026", "not-a-date", "2026-02-30"})
-    void malformedForDateFailsWithTypedException(String forDate) {
-        assertTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""));
+    void malformedForDateIsDroppedAndThePriceKept(String forDate) {
+        assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""), "forDate",
+                SparPrice::sourcePriceDate);
     }
 
     // ---------------------------------------------------------------- promo flags
@@ -620,17 +684,17 @@ class SparPriceParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "0.00"})
-    void zeroStattOrOmnibusPriceFails(String raw) {
-        assertTypedFailure(body("\"calculatedPrice\":1.49,\"stattPrice\":" + raw));
-        assertTypedFailure(body("\"calculatedPrice\":1.49,\"omnibusPrice\":" + raw));
+    void zeroStattOrOmnibusPriceIsDroppedAndThePriceKept(String raw) {
+        assertDropped(body("\"calculatedPrice\":1.49,\"stattPrice\":" + raw), "stattPrice", SparPrice::regularPrice);
+        assertDropped(body("\"calculatedPrice\":1.49,\"omnibusPrice\":" + raw), "omnibusPrice", SparPrice::omnibusPrice);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"123456789.12", "100000000", "1E400"})
-    void moneyBeyondNumericTenTwoFails(String raw) {
+    void moneyBeyondNumericTenTwoFailsForThePriceAndIsDroppedElsewhere(String raw) {
         assertTypedFailure(body("\"calculatedPrice\":" + raw));
-        assertTypedFailure(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw));
-        assertTypedFailure(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw));
+        assertDropped(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw), "stattPrice", SparPrice::regularPrice);
+        assertDropped(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw), "omnibusPrice", SparPrice::omnibusPrice);
     }
 
     @ParameterizedTest
@@ -802,10 +866,11 @@ class SparPriceParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"1E999999999", "1E-999999999"})
-    void extremeExponentInStattOrOmnibusPriceFailsFast(String raw) {
+    void extremeExponentInStattOrOmnibusPriceIsDroppedFast(String raw) {
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            assertTypedFailure(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw));
-            assertTypedFailure(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw));
+            assertDropped(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw), "stattPrice", SparPrice::regularPrice);
+            assertDropped(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw), "omnibusPrice",
+                    SparPrice::omnibusPrice);
         });
     }
 
@@ -913,8 +978,9 @@ class SparPriceParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"2025-02-29", "2026-04-31", "2026-00-10", "2026-11-00", "2026-1-5", "", " "})
-    void impossibleOrSloppyForDateFailsTyped(String forDate) {
-        assertTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""));
+    void impossibleOrSloppyForDateIsDropped(String forDate) {
+        assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""), "forDate",
+                SparPrice::sourcePriceDate);
     }
 
     @Test
@@ -930,8 +996,8 @@ class SparPriceParserTest {
     }
 
     @Test
-    void numericForDateFails() {
-        assertTypedFailure(body("\"calculatedPrice\":1.59,\"forDate\":20261114"));
+    void numericForDateIsDroppedNeverAnInventedDate() {
+        assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":20261114"), "forDate", SparPrice::sourcePriceDate);
     }
 
     // promo flags
@@ -990,27 +1056,42 @@ class SparPriceParserTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"\"yes\"", "\"\"", "5", "[]", "{}", "[true]"})
-    void aGarbageFlagValueFails(String raw) {
-        assertTypedFailure(promo("\"inAngebot\":" + raw));
+    void aGarbageFlagValueIsDroppedNeverFalse(String raw) {
+        SparPrice p = assertDropped(promo("\"immerBillig\":true,\"inAngebot\":" + raw), "inAngebot",
+                SparPrice::onPromotion);
+        assertThat(p.everydayLowPrice()).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"x\"", "5", "true", "[]", "[{\"inAngebot\":true}]"})
-    void aktionsKennzeichenOfTheWrongShapeFails(String raw) {
-        assertTypedFailure(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw));
+    void aktionsKennzeichenOfTheWrongShapeDropsEveryFlag(String raw) {
+        SparPrice p = assertDropped(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw),
+                "aktionsKennzeichen", SparPrice::onPromotion);
+        assertThat(p.hasPromotionPrice()).isNull();
+        assertThat(p.everydayLowPrice()).isNull();
+        assertThat(p.multibuyDiscount()).isNull();
+        assertThat(p.percentageDiscount()).isNull();
+        assertThat(p.appVoucher()).isNull();
+        assertThat(p.priceReduced()).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"x\"", "5", "true", "[]"})
-    void preisGesenktOfTheWrongShapeFails(String raw) {
-        assertTypedFailure(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw));
+    void preisGesenktOfTheWrongShapeDropsOnlyTheReductionFields(String raw) {
+        SparPrice p = assertDropped(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw), "preisGesenkt",
+                SparPrice::priceReduced);
+        assertThat(p.priceReducedSince()).isNull();
+        assertThat(p.priceReductionReason()).isNull();
+        assertThat(p.onPromotion()).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"garbage\"", "\"2026-13-01\"", "\"01.07.2026\"", "20260701"})
-    void aMalformedPriceReducedSinceFails(String raw) {
-        assertTypedFailure(promo(
-                "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktAb\":" + raw + "}"));
+    void aMalformedPriceReducedSinceIsDroppedAndTheFlagKept(String raw) {
+        SparPrice p = assertDropped(promo(
+                "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktAb\":" + raw + "}"), "preisGesenktAb",
+                SparPrice::priceReducedSince);
+        assertThat(p.priceReduced()).isTrue();
     }
 
     // real fixtures: every promo field, not just the ones the issue names
