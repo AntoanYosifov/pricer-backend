@@ -4,6 +4,8 @@ import com.antdevrealm.pricer_backend.IntegrationTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -215,6 +217,23 @@ class PriceObservationWriterTest {
         });
 
         assertThat(rowCount()).isZero();
+    }
+
+    // One flag TRUE at a time: two flag columns swapped in the SQL or the bindings would show up
+    // here, not in a row where several flags carry the same value.
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
+    void eachPromoFlagIsStoredInItsOwnColumn(int index) {
+        Boolean[] flags = {false, false, false, false, false, false, false};
+        flags[index] = true;
+        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, FETCHED, run, null,
+                new BigDecimal("1.99"), null, null, null, null, null,
+                flags[0], flags[1], flags[2], flags[3], null, null, flags[4], flags[5], flags[6])));
+
+        StoredRow row = onlyRow();
+        assertThat(List.of(row.onPromotion(), row.hasPromotionPrice(), row.everydayLowPrice(), row.priceReduced(),
+                row.multibuyDiscount(), row.percentageDiscount(), row.appVoucher()))
+                .containsExactly(flags);
     }
 
     private ObservedPrice full(UUID outletId, LocalDate day) {
