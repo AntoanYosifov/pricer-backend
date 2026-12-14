@@ -67,32 +67,36 @@ public class SparPriceRunner {
     }
 
     public UUID run() {
-        Plan plan = tx.execute(status -> start());
+        Started started = tx.execute(status -> start());
         RunProgress progress = new RunProgress();
         try {
+            Plan plan = tx.execute(status -> plan(started));
             String stopReason = fetchAll(plan, progress);
-            tx.executeWithoutResult(status -> finish(plan.runId(), progress, stopReason));
+            tx.executeWithoutResult(status -> finish(started.runId(), progress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            recordFailure(plan.runId(), progress, e);
+            recordFailure(started.runId(), progress, e);
             if (e instanceof Error error) {
                 throw error;
             }
         }
-        return plan.runId();
+        return started.runId();
     }
 
-    private Plan start() {
+    private Started start() {
         RetailerEntity retailer = retailers.findByCode(RETAILER_CODE)
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' is not seeded"));
-        OutletEntity outlet = outlets.findDefaultOf(retailer.getId())
-                .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
-        List<Listing> listings = retailerProducts.findListingsOf(retailer.getId());
-
         IngestionRunEntity run = runs.save(new IngestionRunEntity(retailer, IngestionRunKind.PRICE, clock.instant()));
-        return new Plan(run.getId(), outlet.getId(), outlet.getExternalCode(), listings, LocalDate.now(clock));
+        return new Started(run.getId(), retailer.getId(), LocalDate.now(clock));
+    }
+
+    private Plan plan(Started started) {
+        OutletEntity outlet = outlets.findDefaultOf(started.retailerId())
+                .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
+        List<Listing> listings = retailerProducts.findListingsOf(started.retailerId());
+        return new Plan(started.runId(), outlet.getId(), outlet.getExternalCode(), listings, started.observedOn());
     }
 
     private String fetchAll(Plan plan, RunProgress progress) throws InterruptedException {
@@ -184,6 +188,9 @@ public class SparPriceRunner {
             run.observeRemainingRequests(progress.minRemaining);
         }
         return run;
+    }
+
+    private record Started(UUID runId, UUID retailerId, LocalDate observedOn) {
     }
 
     private record Plan(UUID runId, UUID outletId, String outletCode, List<Listing> listings, LocalDate observedOn) {
