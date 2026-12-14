@@ -60,6 +60,21 @@ class SparPriceSourceOrderingTest {
         when(parser.parse(anyString(), anyString())).thenThrow(failure);
 
         assertThatThrownBy(() -> source(root).fetch(ID, OUTLET)).isSameAs(failure);
+        assertThat(failure.remainingRequests()).isEqualTo(1);
+    }
+
+    @Test
+    void aNotFoundWithoutTheCodeAndAFailedArchiveCarryTheBudget() throws IOException {
+        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse(404, "<html/>".getBytes(), 3));
+        assertThatThrownBy(() -> source(root).fetch(ID, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class,
+                        e -> assertThat(e.remainingRequests()).isEqualTo(3));
+
+        Path notADirectory = Files.writeString(root.resolve("blocker"), "x");
+        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse(200, "{}".getBytes(), 4));
+        assertThatThrownBy(() -> source(notADirectory).fetch(ID, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class,
+                        e -> assertThat(e.remainingRequests()).isEqualTo(4));
     }
 
     @Test

@@ -153,6 +153,27 @@ class SparPriceHttpClientTest {
         assertThat(spar.getAllServeEvents()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {301, 403, 429, 500})
+    void aFailedResponseCarriesItsBudget(int status) {
+        stub(BUTTER, aResponse().withStatus(status).withHeader("x-remaining-requests", "42"));
+
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class, e -> {
+                    assertThat(e.httpStatus()).isEqualTo(status);
+                    assertThat(e.remainingRequests()).isEqualTo(42);
+                });
+    }
+
+    @Test
+    void aConnectionFailureHasNoBudget() {
+        stub(BUTTER, aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class,
+                        e -> assertThat(e.remainingRequests()).isNull());
+    }
+
     @Test
     void notFoundIsReturnedWithItsBodyAndBudgetForTheSourceToJudge() throws IOException {
         byte[] body = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-no-price-404.json"));

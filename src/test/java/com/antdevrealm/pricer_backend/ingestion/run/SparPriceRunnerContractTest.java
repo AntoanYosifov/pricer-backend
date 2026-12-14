@@ -712,6 +712,52 @@ class SparPriceRunnerContractTest {
         assertThat(runRow(runId).get("min_remaining_requests")).isEqualTo(300);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"serverError", "forbidden", "notFoundWithoutCode", "unparseable"})
+    void aLowReadingOnAFailedResponseStillTripsTheFloor(String outcome) {
+        ResponseDefinitionBuilder failing = switch (outcome) {
+            case "serverError" -> aResponse().withStatus(500);
+            case "forbidden" -> aResponse().withStatus(403);
+            case "notFoundWithoutCode" -> aResponse().withStatus(404).withBody("<html>Cloudflare</html>");
+            case "unparseable" -> ok("not json");
+            default -> throw new IllegalArgumentException(outcome);
+        };
+        stub(A1, failing.withHeader("x-remaining-requests", "50"));
+        for (String a : List.of(A2, A3, A4)) {
+            stub(a, noPrice(900));
+        }
+
+        UUID runId = runner(100).run();
+
+        Map<String, Object> run = runRow(runId);
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat((String) run.get("error")).contains("below the floor of 100");
+        assertThat(run.get("min_remaining_requests")).isEqualTo(50);
+        assertThat(run.get("items_seen")).isEqualTo(1);
+        assertThat(run.get("items_failed")).isEqualTo(1);
+        assertThat(spar.getAllServeEvents()).hasSize(1);
+    }
+
+    @Test
+    void aTooManyRequestsAnswerStopsTheRunEvenWithoutABudgetHeader() {
+        stub(A1, noPrice(900));
+        stub(A2, aResponse().withStatus(429));
+        for (String a : List.of(A3, A4)) {
+            stub(a, noPrice(900));
+        }
+
+        UUID runId = runner(0).run();
+
+        Map<String, Object> run = runRow(runId);
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat((String) run.get("error")).contains("429");
+        assertThat(run.get("items_seen")).isEqualTo(2);
+        assertThat(run.get("items_written")).isEqualTo(1);
+        assertThat(run.get("items_failed")).isEqualTo(1);
+        assertThat(spar.getAllServeEvents()).hasSize(2);
+        assertThat(observationCount()).isEqualTo(1);
+    }
+
     // ------------------------------------------------------------------------------------ spacing
 
     @ParameterizedTest
