@@ -66,15 +66,15 @@ public class SparPriceRunner {
 
     public UUID run() {
         Plan plan = tx.execute(status -> start());
-        Tally tally = new Tally();
+        RunProgress progress = new RunProgress();
         try {
-            String stopReason = fetchAll(plan, tally);
-            tx.executeWithoutResult(status -> finish(plan.runId(), tally, stopReason));
+            String stopReason = fetchAll(plan, progress);
+            tx.executeWithoutResult(status -> finish(plan.runId(), progress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            recordFailure(plan.runId(), tally, e);
+            recordFailure(plan.runId(), progress, e);
             if (e instanceof Error error) {
                 throw error;
             }
@@ -93,65 +93,65 @@ public class SparPriceRunner {
         return new Plan(run.getId(), outlet.getId(), outlet.getExternalCode(), listings, LocalDate.now(clock));
     }
 
-    private String fetchAll(Plan plan, Tally tally) throws InterruptedException {
+    private String fetchAll(Plan plan, RunProgress progress) throws InterruptedException {
         for (Listing listing : plan.listings()) {
-            if (tally.seen > 0) {
+            if (progress.seen > 0) {
                 Thread.sleep(properties.requestDelay());
             }
-            tally.seen++;
-            fetchOne(plan, listing, tally);
+            progress.seen++;
+            fetchOne(plan, listing, progress);
 
-            if (tally.minRemaining != null && tally.minRemaining < properties.remainingRequestsFloor()) {
-                return "stopped after " + tally.seen + " of " + plan.listings().size()
-                        + " articles: x-remaining-requests " + tally.minRemaining
+            if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
+                return "stopped after " + progress.seen + " of " + plan.listings().size()
+                        + " articles: x-remaining-requests " + progress.minRemaining
                         + " is below the floor of " + properties.remainingRequestsFloor();
             }
         }
         return null;
     }
 
-    private void fetchOne(Plan plan, Listing listing, Tally tally) {
+    private void fetchOne(Plan plan, Listing listing, RunProgress progress) {
         String articleId = listing.externalId();
         try {
             SparPriceResponse response = source.fetch(articleId, plan.outletCode());
-            tally.observeRemaining(response.remainingRequests());
+            progress.observeRemaining(response.remainingRequests());
             Instant fetchedAt = clock.instant();
             ObservedPrice observation = switch (response) {
                 case SparPriceResponse.Priced priced -> {
-                    tally.warnings += priced.price().warnings().size();
+                    progress.warnings += priced.price().warnings().size();
                     yield priced.price().toObservedPrice(listing.retailerProductId(), plan.outletId(),
                             plan.observedOn(), fetchedAt, plan.runId());
                 }
                 case SparPriceResponse.NoPrice noPrice -> ObservedPrice.unavailable(listing.retailerProductId(),
                         plan.outletId(), plan.observedOn(), fetchedAt, plan.runId());
             };
-            tally.observations.add(observation);
+            progress.observations.add(observation);
         } catch (RuntimeException e) {
-            tally.failed++;
+            progress.failed++;
             log.warn("Spar price run {}: article {} skipped: {}", plan.runId(), articleId, e.getMessage());
         }
     }
 
-    private void finish(UUID runId, Tally tally, String stopReason) {
-        int written = writer.write(tally.observations);
-        IngestionRunEntity run = load(runId, tally);
-        RunCounts counts = new RunCounts(tally.seen, written, tally.failed, tally.warnings);
+    private void finish(UUID runId, RunProgress progress, String stopReason) {
+        int written = writer.write(progress.observations);
+        IngestionRunEntity run = load(runId, progress);
+        RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
         if (stopReason != null) {
             run.fail(clock.instant(), new FailureReason(stopReason), counts);
-        } else if (tally.seen > 0 && written == 0) {
+        } else if (progress.seen > 0 && written == 0) {
             run.fail(clock.instant(), new FailureReason("no price observation written: all "
-                    + tally.seen + " articles failed"), counts);
+                    + progress.seen + " articles failed"), counts);
         } else {
             run.succeed(clock.instant(), counts);
         }
         log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, run.getStatus(), counts,
-                tally.minRemaining);
+                progress.minRemaining);
     }
 
-    private void recordFailure(UUID runId, Tally tally, Throwable cause) {
+    private void recordFailure(UUID runId, RunProgress progress, Throwable cause) {
         try {
-            tx.executeWithoutResult(status -> load(runId, tally).fail(clock.instant(), FailureReason.of(cause),
-                    new RunCounts(tally.seen, null, tally.failed, tally.warnings)));
+            tx.executeWithoutResult(status -> load(runId, progress).fail(clock.instant(), FailureReason.of(cause),
+                    new RunCounts(progress.seen, null, progress.failed, progress.warnings)));
             log.error("Spar price run {} failed", runId, cause);
         } catch (Throwable recordingFailure) {
             recordingFailure.addSuppressed(cause);
@@ -160,11 +160,11 @@ public class SparPriceRunner {
         }
     }
 
-    private IngestionRunEntity load(UUID runId, Tally tally) {
+    private IngestionRunEntity load(UUID runId, RunProgress progress) {
         IngestionRunEntity run = runs.findById(runId)
                 .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
-        if (tally.minRemaining != null) {
-            run.observeRemainingRequests(tally.minRemaining);
+        if (progress.minRemaining != null) {
+            run.observeRemainingRequests(progress.minRemaining);
         }
         return run;
     }
@@ -172,7 +172,7 @@ public class SparPriceRunner {
     private record Plan(UUID runId, UUID outletId, String outletCode, List<Listing> listings, LocalDate observedOn) {
     }
 
-    private static final class Tally {
+    private static final class RunProgress {
         final List<ObservedPrice> observations = new ArrayList<>();
         int seen;
         int failed;
