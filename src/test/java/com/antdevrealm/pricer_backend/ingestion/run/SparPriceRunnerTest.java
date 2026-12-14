@@ -222,7 +222,7 @@ class SparPriceRunnerTest {
 
         Map<String, Object> run = runRow(runId);
         assertThat(run.get("status")).isEqualTo("FAILED");
-        assertThat((String) run.get("error")).contains("all 4 articles failed");
+        assertThat((String) run.get("error")).contains("4 seen, 4 failed");
         assertThat(run.get("items_seen")).isEqualTo(4);
         assertThat(run.get("items_written")).isEqualTo(0);
         assertThat(run.get("items_failed")).isEqualTo(4);

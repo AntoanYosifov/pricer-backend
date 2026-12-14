@@ -246,14 +246,25 @@ class PriceObservationWriterContractTest {
     }
 
     @Test
-    void anOkRowTurnsUnavailableWhenThePriceDisappears() {
+    void anUnavailableNeverReplacesTheSameDaysOkRow() {
         writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99"))));
 
-        writer.write(List.of(price(outlet, DAY, null)));
+        int written = writer.write(List.of(price(outlet, DAY, null)));
 
+        assertThat(written).isZero();
         assertThat(rowCount()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM price_observation", String.class)).isEqualTo("UNAVAILABLE");
-        assertThat(jdbc.queryForObject("SELECT price FROM price_observation", BigDecimal.class)).isNull();
+        assertThat(jdbc.queryForObject("SELECT status FROM price_observation", String.class)).isEqualTo("OK");
+        assertThat(jdbc.queryForObject("SELECT price FROM price_observation", BigDecimal.class)).isEqualByComparingTo("1.99");
+    }
+
+    @Test
+    void anUnavailableOnAnotherDayIsStillWritten() {
+        writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99"))));
+
+        int written = writer.write(List.of(price(outlet, DAY.plusDays(1), null)));
+
+        assertThat(written).isEqualTo(1);
+        assertThat(rowCount()).isEqualTo(2);
     }
 
     @Test

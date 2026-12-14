@@ -330,26 +330,49 @@ class SparPriceRunnerContractTest {
     }
 
     @Test
-    void sameDayRerunThatFindsNoPriceNullsOutTheEarlierPricedRow() {
+    void sameDayRerunThatFindsNoPriceKeepsTheEarlierPricedRow() {
         stub(A1, ok(pricedBody(A1, "1.59", ",\"stattPrice\":1.99,\"forDate\":\"2026-11-14\","
                 + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":1,\"unit\":\"KG\"},"
                 + "\"aktionsKennzeichen\":{\"inAngebot\":true}")));
         for (String a : List.of(A2, A3, A4)) {
             stub(a, noPrice(900));
         }
-        runner(0).run();
+        UUID first = runner(0).run();
         assertThat(observation(A1).get("status")).isEqualTo("OK");
         stub(A1, noPrice(900));
 
         UUID second = runner(0).run();
 
         Map<String, Object> row = observation(A1);
-        assertThat(row.get("status")).isEqualTo("UNAVAILABLE");
-        for (String column : SOURCE_COLUMNS) {
-            assertThat(row.get(column)).as(column).isNull();
-        }
-        assertThat(row.get("ingestion_run_id")).isEqualTo(second);
+        assertThat(row.get("status")).isEqualTo("OK");
+        assertThat((BigDecimal) row.get("price")).isEqualByComparingTo("1.59");
+        assertThat(row.get("on_promotion")).isEqualTo(true);
+        assertThat(row.get("ingestion_run_id")).isEqualTo(first);
         assertThat(observationCount()).isEqualTo(4);
+        Map<String, Object> run = runRow(second);
+        assertThat(run.get("status")).isEqualTo("SUCCESS");
+        assertThat(run.get("items_written")).isEqualTo(3);
+    }
+
+    @Test
+    void sameDayRerunWhereEveryArticleOnlyLostItsPriceKeepsTheRowsAndFailsTheRun() {
+        for (String a : List.of(A1, A2, A3, A4)) {
+            stub(a, ok(pricedBody(a, "1.59", "")));
+        }
+        runner(0).run();
+        for (String a : List.of(A1, A2, A3, A4)) {
+            stub(a, noPrice(900));
+        }
+
+        UUID second = runner(0).run();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM price_observation WHERE status = 'OK'", Long.class))
+                .isEqualTo(4);
+        Map<String, Object> run = runRow(second);
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat(run.get("items_written")).isEqualTo(0);
+        assertThat(run.get("items_failed")).isEqualTo(0);
+        assertThat((String) run.get("error")).contains("4 seen, 0 failed");
     }
 
     @Test
