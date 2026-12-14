@@ -623,6 +623,63 @@ class IngestionRunEntityTest {
     }
 
     @Test
+    void succeedRejectsIncompleteCountsAndLeavesRunRunning() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+
+        assertThatThrownBy(() -> r.succeed(END, new RunCounts(5, 5, null, 0))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> r.succeed(END, RunCounts.UNKNOWN)).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(r.getStatus()).isEqualTo(IngestionRunStatus.RUNNING);
+        assertThat(r.getItemsSeen()).isNull();
+    }
+
+    @Test
+    void succeedAndFailRejectNullCounts() {
+        assertThatNullPointerException().isThrownBy(() -> run(IngestionRunKind.PRICE).succeed(END, null));
+        assertThatNullPointerException().isThrownBy(() -> run(IngestionRunKind.PRICE).fail(END, new FailureReason("boom"), null));
+    }
+
+    @Test
+    void succeededRunStoresEachCountInItsOwnColumn() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.succeed(END, new RunCounts(15, 12, 3, 7));
+        em.flush();
+        em.clear();
+
+        Object[] row = (Object[]) em.createNativeQuery(
+                        "select items_seen, items_written, items_failed, warnings from ingestion_run where id = :id")
+                .setParameter("id", r.getId()).getSingleResult();
+
+        assertThat(row).extracting(v -> ((Number) v).intValue()).containsExactly(15, 12, 3, 7);
+    }
+
+    @Test
+    void failedRunRoundTripsFailedAndWarningCounts() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        r.fail(END, new FailureReason("boom"), new RunCounts(15, 0, 15, 2));
+        em.flush();
+        em.clear();
+
+        IngestionRunEntity loaded = em.find(IngestionRunEntity.class, r.getId());
+        assertThat(loaded.getItemsFailed()).isEqualTo(15);
+        assertThat(loaded.getWarnings()).isEqualTo(2);
+    }
+
+    @Test
+    void databaseRejectsAFailedRunWithoutAnError() {
+        IngestionRunEntity r = run(IngestionRunKind.PRICE);
+        em.persist(r);
+        em.flush();
+
+        assertThatThrownBy(() -> em.createNativeQuery("update ingestion_run set status = 'FAILED' where id = :id")
+                .setParameter("id", r.getId()).executeUpdate())
+                .isInstanceOf(PersistenceException.class)
+                .hasStackTraceContaining("ck_ingestion_run_failed_has_error");
+    }
+
+    @Test
     void multipleRunsOfBothKindsCoexistForOneRetailer() {
         em.persist(run(IngestionRunKind.CATALOG));
         em.persist(run(IngestionRunKind.PRICE));
