@@ -668,6 +668,53 @@ class SparPriceRunnerContractTest {
         assertThat((String) run.get("error")).contains("batch broke");
     }
 
+    @Test
+    void aRunThatCrossesMidnightPutsEveryObservationOnTheDayItStarted() {
+        MovableClock clock = new MovableClock(Instant.parse("2026-12-13T22:30:00Z"), ZoneId.of("Europe/Vienna"));
+        SparPriceSource source = mock(SparPriceSource.class);
+        when(source.fetch(anyString(), anyString())).thenAnswer(inv -> {
+            clock.advance(Duration.ofHours(1));
+            return new SparPriceResponse.NoPrice(inv.getArgument(0), 900);
+        });
+        SparPriceRunner runner = new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs,
+                transactionManager, new SparIngestionProperties(Duration.ZERO, 0), clock);
+
+        runner.run();
+
+        assertThat(jdbc.queryForList("SELECT DISTINCT observed_on FROM price_observation", LocalDate.class))
+                .containsExactly(LocalDate.of(2026, 12, 13));
+        assertThat(observationCount()).isEqualTo(4);
+    }
+
+    private static final class MovableClock extends Clock {
+        private Instant now;
+        private final ZoneId zone;
+
+        MovableClock(Instant now, ZoneId zone) {
+            this.now = now;
+            this.zone = zone;
+        }
+
+        void advance(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return zone;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return new MovableClock(now, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
     // ------------------------------------------------------------------------------------ budget floor
 
     @Test
