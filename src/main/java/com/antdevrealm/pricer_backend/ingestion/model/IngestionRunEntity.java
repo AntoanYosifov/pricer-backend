@@ -49,6 +49,12 @@ public class IngestionRunEntity {
     @Column(name = "items_written")
     private Integer itemsWritten;
 
+    @Column(name = "items_failed")
+    private Integer itemsFailed;
+
+    @Column
+    private Integer warnings;
+
     @Column(name = "min_remaining_requests")
     private Integer minRemainingRequests;
 
@@ -72,41 +78,41 @@ public class IngestionRunEntity {
         }
     }
 
-    public void succeed(Instant finishedAt, int itemsSeen, int itemsWritten) {
+    public void succeed(Instant finishedAt, RunCounts counts) {
         requireRunning();
         Objects.requireNonNull(finishedAt, "finishedAt");
-        requireNonNegativeOrNull(itemsSeen, "itemsSeen");
-        requireNonNegativeOrNull(itemsWritten, "itemsWritten");
+        Objects.requireNonNull(counts, "counts");
+        if (!counts.isComplete()) {
+            throw new IllegalArgumentException("a successful run knows all its counts, was " + counts);
+        }
 
         this.finishedAt = finishedAt;
-        this.itemsSeen = itemsSeen;
-        this.itemsWritten = itemsWritten;
+        assign(counts);
         this.status = IngestionRunStatus.SUCCESS;
     }
 
-    public void fail(Instant finishedAt, FailureReason reason, Integer itemsSeen, Integer itemsWritten) {
+    public void fail(Instant finishedAt, FailureReason reason, RunCounts counts) {
         requireRunning();
         Objects.requireNonNull(finishedAt, "finishedAt");
         Objects.requireNonNull(reason, "reason");
-        requireNonNegativeOrNull(itemsSeen, "itemsSeen");
-        requireNonNegativeOrNull(itemsWritten, "itemsWritten");
+        Objects.requireNonNull(counts, "counts");
 
         this.finishedAt = finishedAt;
         this.error = reason.text();
-        this.itemsSeen = itemsSeen;
-        this.itemsWritten = itemsWritten;
+        assign(counts);
         this.status = IngestionRunStatus.FAILED;
+    }
+
+    private void assign(RunCounts counts) {
+        this.itemsSeen = counts.seen();
+        this.itemsWritten = counts.written();
+        this.itemsFailed = counts.failed();
+        this.warnings = counts.warnings();
     }
 
     private void requireRunning() {
         if (status != IngestionRunStatus.RUNNING) {
             throw new IllegalStateException("run " + id + " is already " + status);
-        }
-    }
-
-    private static void requireNonNegativeOrNull(Integer value, String field) {
-        if (value != null && value < 0) {
-            throw new IllegalArgumentException(field + " must be >= 0, was " + value);
         }
     }
 
@@ -140,6 +146,14 @@ public class IngestionRunEntity {
 
     public Integer getItemsWritten() {
         return itemsWritten;
+    }
+
+    public Integer getItemsFailed() {
+        return itemsFailed;
+    }
+
+    public Integer getWarnings() {
+        return warnings;
     }
 
     public Integer getMinRemainingRequests() {
