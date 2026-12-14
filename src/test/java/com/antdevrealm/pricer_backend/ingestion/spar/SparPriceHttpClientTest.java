@@ -152,4 +152,27 @@ class SparPriceHttpClientTest {
                 .hasMessageNotContaining(spar.baseUrl());
         assertThat(spar.getAllServeEvents()).isEmpty();
     }
+
+    @Test
+    void notFoundIsReturnedWithItsBodyAndBudgetForTheSourceToJudge() throws IOException {
+        byte[] body = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-no-price-404.json"));
+        stub(BUTTER, aResponse().withStatus(404).withBody(body).withHeader("x-remaining-requests", "998"));
+
+        SparPriceHttpResponse response = client().get(BUTTER, OUTLET);
+
+        assertThat(response.status()).isEqualTo(404);
+        assertThat(response.isNotFound()).isTrue();
+        assertThat(response.body()).isEqualTo(body);
+        assertThat(response.remainingRequests()).isEqualTo(998);
+    }
+
+    @Test
+    void notFoundWithoutABodyIsEmptyBytes() {
+        stub(BUTTER, aResponse().withStatus(404));
+
+        SparPriceHttpResponse response = client().get(BUTTER, OUTLET);
+
+        assertThat(response.isNotFound()).isTrue();
+        assertThat(response.body()).isEmpty();
+    }
 }

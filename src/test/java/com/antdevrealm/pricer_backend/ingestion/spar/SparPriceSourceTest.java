@@ -99,4 +99,25 @@ class SparPriceSourceTest {
         assertThatThrownBy(() -> source(root).fetch(BUTTER, OUTLET)).isSameAs(failure);
         assertThat(root).isEmptyDirectory();
     }
+
+    @Test
+    void noPriceBodyIsArchivedAndReturnedAsNoPriceWithTheBudget() throws IOException {
+        byte[] body = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-no-price-404.json"));
+        when(http.get(BUTTER, OUTLET)).thenReturn(new SparPriceHttpResponse(404, body, 998));
+
+        SparPriceResponse response = source(root).fetch(BUTTER, OUTLET);
+
+        assertThat(response).isEqualTo(new SparPriceResponse.NoPrice(BUTTER, 998));
+        assertThat(Files.readAllBytes(archived())).isEqualTo(body);
+    }
+
+    @Test
+    void aNotFoundWithoutTheNoPriceCodeFailsWithItsStatusAndArchivesNothing() {
+        when(http.get(BUTTER, OUTLET)).thenReturn(new SparPriceHttpResponse(404,
+                "<html>Cloudflare</html>".getBytes(StandardCharsets.UTF_8), 998));
+
+        assertThatThrownBy(() -> source(root).fetch(BUTTER, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class, e -> assertThat(e.httpStatus()).isEqualTo(404));
+        assertThat(root).isEmptyDirectory();
+    }
 }

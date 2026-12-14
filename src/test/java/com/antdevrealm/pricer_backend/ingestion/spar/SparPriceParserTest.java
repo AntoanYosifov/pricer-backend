@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -1170,5 +1173,31 @@ class SparPriceParserTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void realNoPriceBodyIsRecognised() throws IOException {
+        assertThat(parser.isNoPrice(Files.readString(Path.of("src/test/resources/fixtures/spar/price-no-price-404.json")))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"data\":{\"errorCode\":\"10005\"}}",
+            "{\"data\":{\"errorCode\":10004}}",
+            "{\"errorCode\":\"10004\"}",
+            "{\"data\":\"10004\"}",
+            "{\"error\":\"nope\"}",
+            "[]",
+            "<html>Attention Required! | Cloudflare</html>",
+            "",
+            "   "
+    })
+    void anythingButDataErrorCodeTextTenThousandFourIsNotNoPrice(String body) {
+        assertThat(parser.isNoPrice(body)).isFalse();
+    }
+
+    @Test
+    void nullBodyIsNotNoPrice() {
+        assertThat(parser.isNoPrice(null)).isFalse();
     }
 }

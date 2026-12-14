@@ -1,0 +1,10 @@
+{
+  "statusCode": 404,
+  "statusMessage": "Not Found",
+  "stack": [],
+  "data": {
+    "detail": "RuntimeException: at.spar.cxe.priceprovider.adapter.store.exception.PriceNotFoundException: No price found for productId 9999999, date 2026-12-14 and outlet 8999",
+    "errorCode": "10004",
+    "text": "at.spar.cxe.priceprovider.adapter.store.exception.PriceNotFoundException: No price found for productId 9999999, date 2026-12-14 and outlet 8999"
+  }
+}
