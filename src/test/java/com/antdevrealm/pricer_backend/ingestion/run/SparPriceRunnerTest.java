@@ -208,7 +208,7 @@ class SparPriceRunnerTest {
 
         runner().run();
 
-        assertThat(archiveRoot.resolve("spar/price/" + DAY + "/" + OUTLET + "/" + BANANAS + ".json"))
+        assertThat(archiveRoot.resolve("spar/price/" + DAY + "/" + OUTLET + "/" + BANANAS + ".no-price.json"))
                 .hasContent(fixture("price-no-price-404.json"));
     }
 

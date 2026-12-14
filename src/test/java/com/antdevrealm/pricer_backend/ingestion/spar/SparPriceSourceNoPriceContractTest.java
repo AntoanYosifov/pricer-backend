@@ -82,7 +82,7 @@ class SparPriceSourceNoPriceContractTest {
 
         assertThat(response).isEqualTo(new SparPriceResponse.NoPrice(ID, null));
         assertThat(response.remainingRequests()).isNull();
-        assertThat(Files.readAllBytes(root.resolve("spar/price/2026-12-14/" + OUTLET + "/" + ID + ".json")))
+        assertThat(Files.readAllBytes(root.resolve("spar/price/2026-12-14/" + OUTLET + "/" + ID + ".no-price.json")))
                 .isEqualTo(body);
     }
 
@@ -185,7 +185,7 @@ class SparPriceSourceNoPriceContractTest {
 
         source(root, http).fetch(ID, OUTLET);
 
-        assertThat(Files.readAllBytes(root.resolve("spar/price/2026-12-14/" + OUTLET + "/" + ID + ".json")))
+        assertThat(Files.readAllBytes(root.resolve("spar/price/2026-12-14/" + OUTLET + "/" + ID + ".no-price.json")))
                 .isEqualTo(second);
     }
 }

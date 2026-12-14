@@ -108,7 +108,26 @@ class SparPriceSourceTest {
         SparPriceResponse response = source(root).fetch(BUTTER, OUTLET);
 
         assertThat(response).isEqualTo(new SparPriceResponse.NoPrice(BUTTER, 998));
-        assertThat(Files.readAllBytes(archived())).isEqualTo(body);
+        assertThat(Files.readAllBytes(archivedNoPrice())).isEqualTo(body);
+        assertThat(archived()).doesNotExist();
+    }
+
+    @Test
+    void aNoPriceAfterAPriceTheSameDayKeepsTheArchivedPriceBody() throws IOException {
+        byte[] priced = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-butter-2020001016297.json"));
+        byte[] noPrice = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-no-price-404.json"));
+        when(http.get(BUTTER, OUTLET)).thenReturn(new SparPriceHttpResponse(200, priced, 998));
+        source(root).fetch(BUTTER, OUTLET);
+        when(http.get(BUTTER, OUTLET)).thenReturn(new SparPriceHttpResponse(404, noPrice, 997));
+
+        source(root).fetch(BUTTER, OUTLET);
+
+        assertThat(Files.readAllBytes(archived())).isEqualTo(priced);
+        assertThat(Files.readAllBytes(archivedNoPrice())).isEqualTo(noPrice);
+    }
+
+    private Path archivedNoPrice() {
+        return root.resolve("spar/price/2026-12-13/" + OUTLET + "/" + BUTTER + ".no-price.json");
     }
 
     @Test
