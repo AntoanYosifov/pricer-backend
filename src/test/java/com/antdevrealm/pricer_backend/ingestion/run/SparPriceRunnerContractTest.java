@@ -31,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -633,6 +634,38 @@ class SparPriceRunnerContractTest {
         assertThat(run.get("finished_at")).isNotNull();
         assertThat(spar.getAllServeEvents()).isEmpty();
         assertThat(observationCount()).isZero();
+    }
+
+    @Test
+    void aRunCalledInsideACallersTransactionCommitsOnItsOwnWhenTheCallerRollsBack() {
+        stub(A1, priced(A1, "1.59", 900));
+        stub(A2, noPrice(900));
+        stub(A3, aResponse().withStatus(500));
+        stub(A4, ok("not json"));
+
+        UUID runId = new TransactionTemplate(transactionManager).execute(status -> {
+            UUID id = runner(0).run();
+            status.setRollbackOnly();
+            return id;
+        });
+
+        assertThat(runRow(runId).get("status")).isEqualTo("SUCCESS");
+        assertThat(observationCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aFailedBatchInsideACallersTransactionIsStillRecordedAsFailed() {
+        PriceObservationWriter failing = mock(PriceObservationWriter.class);
+        when(failing.write(anyList())).thenThrow(new IllegalStateException("batch broke"));
+        for (String a : List.of(A1, A2, A3, A4)) {
+            stub(a, noPrice(900));
+        }
+
+        UUID runId = new TransactionTemplate(transactionManager).execute(status -> runner(0, failing).run());
+
+        Map<String, Object> run = runRow(runId);
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat((String) run.get("error")).contains("batch broke");
     }
 
     // ------------------------------------------------------------------------------------ budget floor
