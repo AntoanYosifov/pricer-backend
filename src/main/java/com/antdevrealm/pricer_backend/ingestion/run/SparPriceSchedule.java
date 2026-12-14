@@ -1,0 +1,25 @@
+package com.antdevrealm.pricer_backend.ingestion.run;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+
+@Configuration(proxyBeanMethods = false)
+@EnableScheduling
+@ConditionalOnProperty(name = "pricer.ingestion.spar.enabled", havingValue = "true")
+public class SparPriceSchedule {
+
+    static final String ZONE = "Europe/Vienna";
+
+    private final SparPriceRunner runner;
+
+    public SparPriceSchedule(SparPriceRunner runner) {
+        this.runner = runner;
+    }
+
+    @Scheduled(cron = "${pricer.ingestion.spar.cron}", zone = ZONE)
+    public void runDaily() {
+        runner.run();
+    }
+}
