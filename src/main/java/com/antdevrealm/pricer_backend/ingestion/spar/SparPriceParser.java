@@ -34,6 +34,7 @@ public class SparPriceParser {
     private static final Column UNIT_PRICE = new Column(12, 4);
     private static final Column UNIT_QUANTITY = new Column(10, 3);
     private static final Pattern ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    private static final String NO_PRICE_ERROR_CODE = "10004";
 
     // Without it the tree holds floats as double: 6.3656499999999999 would arrive as 6.36565.
     private final ObjectMapper mapper = JsonMapper.builder()
@@ -89,6 +90,24 @@ public class SparPriceParser {
                 flag(warnings, flags, "prozentRabatt"),
                 flag(warnings, flags, "hasAppVoucher"),
                 warnings.list());
+    }
+
+    /**
+     * Spar's answer when it has no price for the article on that date: a 404 carrying {@code data.errorCode}
+     * {@code "10004"}. It looks the same for a delisted article, an unknown id and a date outside the window.
+     */
+    public boolean isNoPrice(String body) {
+        if (body == null || body.isBlank()) {
+            return false;
+        }
+        JsonNode root;
+        try {
+            root = mapper.readTree(body);
+        } catch (JacksonException | NumberFormatException e) {
+            return false;
+        }
+        JsonNode code = root == null ? null : root.path("data").path("errorCode");
+        return code != null && code.isString() && NO_PRICE_ERROR_CODE.equals(code.stringValue());
     }
 
     private JsonNode read(String articleId, String body) {

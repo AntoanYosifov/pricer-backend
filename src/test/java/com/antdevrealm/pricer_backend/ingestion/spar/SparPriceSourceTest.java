@@ -39,7 +39,7 @@ class SparPriceSourceTest {
     }
 
     private void respond(byte[] body, Integer remaining) {
-        when(http.get(BUTTER, OUTLET)).thenReturn(new SparPriceHttpResponse(body, remaining));
+        when(http.get(BUTTER, OUTLET)).thenReturn(new SparPriceHttpResponse(200, body, remaining));
     }
 
     @Test
@@ -47,7 +47,7 @@ class SparPriceSourceTest {
         byte[] body = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-butter-2020001016297.json"));
         respond(body, 997);
 
-        SparPriceResponse response = source(root).fetch(BUTTER, OUTLET);
+        SparPriceResponse.Priced response = (SparPriceResponse.Priced) source(root).fetch(BUTTER, OUTLET);
 
         assertThat(response.price().articleId()).isEqualTo(BUTTER);
         assertThat(response.price().price()).isEqualTo(new BigDecimal("1.59"));
@@ -85,7 +85,7 @@ class SparPriceSourceTest {
 
     @Test
     void anArticleIdThatCannotBeAPathFailsTheArticle() {
-        when(http.get("../x", OUTLET)).thenReturn(new SparPriceHttpResponse("{}".getBytes(), 999));
+        when(http.get("../x", OUTLET)).thenReturn(new SparPriceHttpResponse(200, "{}".getBytes(), 999));
 
         assertThatThrownBy(() -> source(root).fetch("../x", OUTLET))
                 .isInstanceOf(SparPriceFetchException.class);

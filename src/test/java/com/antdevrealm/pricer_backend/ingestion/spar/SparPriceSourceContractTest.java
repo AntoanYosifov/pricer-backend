@@ -89,7 +89,7 @@ class SparPriceSourceContractTest {
         byte[] body = fixtureText().getBytes(StandardCharsets.UTF_8);
         stub(BUTTER, OUTLET, ok().withBody(body).withHeader("x-remaining-requests", "997"));
 
-        SparPriceResponse response = source().fetch(BUTTER, OUTLET);
+        SparPriceResponse.Priced response = (SparPriceResponse.Priced) source().fetch(BUTTER, OUTLET);
 
         assertThat(response.price().articleId()).isEqualTo(BUTTER);
         assertThat(response.price().price()).isEqualTo(new BigDecimal("1.59"));
@@ -127,7 +127,7 @@ class SparPriceSourceContractTest {
     void everyTwoXxBodyIsArchivedAndParsed(int status) throws IOException {
         stub(BUTTER, OUTLET, aResponse().withStatus(status).withBody(fixtureText()));
 
-        SparPriceResponse response = source().fetch(BUTTER, OUTLET);
+        SparPriceResponse.Priced response = (SparPriceResponse.Priced) source().fetch(BUTTER, OUTLET);
 
         assertThat(response.price().articleId()).isEqualTo(BUTTER);
         assertThat(archived("2026-12-13", OUTLET, BUTTER)).exists();
@@ -205,7 +205,7 @@ class SparPriceSourceContractTest {
                 .getBytes(StandardCharsets.UTF_8);
         stub(BUTTER, OUTLET, aResponse().withStatus(200).withBody(body));
 
-        SparPriceResponse response = source().fetch(BUTTER, OUTLET);
+        SparPriceResponse.Priced response = (SparPriceResponse.Priced) source().fetch(BUTTER, OUTLET);
 
         assertThat(response.price().price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(Files.readAllBytes(archived("2026-12-13", OUTLET, BUTTER))).isEqualTo(body);
@@ -259,7 +259,7 @@ class SparPriceSourceContractTest {
             throws IOException {
         stub(articleId, OUTLET, ok(fixtureText().replace("\"2020001016297\"", jsonString(articleId))));
 
-        SparPriceResponse response = source().fetch(articleId, OUTLET);
+        SparPriceResponse.Priced response = (SparPriceResponse.Priced) source().fetch(articleId, OUTLET);
 
         assertThat(response.price().articleId()).isEqualTo(articleId);
         assertThat(spar.getAllServeEvents()).hasSize(1);

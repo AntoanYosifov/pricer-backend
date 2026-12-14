@@ -48,7 +48,13 @@ public class SparPriceHttpClient {
         try {
             response = restClient.get().uri(uri(articleId, outletCode)).retrieve().toEntity(byte[].class);
         } catch (RestClientResponseException e) {
-            throw new SparPriceFetchException(articleId, e.getStatusCode().value(), e.getStatusText(), e);
+            int status = e.getStatusCode().value();
+            if (status == 404) {
+                HttpHeaders headers = e.getResponseHeaders() == null ? new HttpHeaders() : e.getResponseHeaders();
+                return new SparPriceHttpResponse(status, e.getResponseBodyAsByteArray(),
+                        remainingRequests(headers, articleId));
+            }
+            throw new SparPriceFetchException(articleId, status, e.getStatusText(), e);
         } catch (RestClientException e) {
             throw new SparPriceFetchException(articleId, null, e.getMessage(), e);
         }
@@ -58,7 +64,8 @@ public class SparPriceHttpClient {
         }
 
         byte[] body = response.getBody() == null ? new byte[0] : response.getBody();
-        return new SparPriceHttpResponse(body, remainingRequests(response.getHeaders(), articleId));
+        return new SparPriceHttpResponse(response.getStatusCode().value(), body,
+                remainingRequests(response.getHeaders(), articleId));
     }
 
     private URI uri(String articleId, String outletCode) {

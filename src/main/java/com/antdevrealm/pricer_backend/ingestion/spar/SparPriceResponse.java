@@ -2,9 +2,21 @@ package com.antdevrealm.pricer_backend.ingestion.spar;
 
 import java.util.Objects;
 
-public record SparPriceResponse(SparPrice price, Integer remainingRequests) {
+public sealed interface SparPriceResponse {
 
-    public SparPriceResponse {
-        Objects.requireNonNull(price, "price");
+    Integer remainingRequests();
+
+    record Priced(SparPrice price, Integer remainingRequests) implements SparPriceResponse {
+
+        public Priced {
+            Objects.requireNonNull(price, "price");
+        }
+    }
+
+    record NoPrice(String articleId, Integer remainingRequests) implements SparPriceResponse {
+
+        public NoPrice {
+            Objects.requireNonNull(articleId, "articleId");
+        }
     }
 }

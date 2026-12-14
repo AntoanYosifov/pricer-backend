@@ -40,7 +40,7 @@ class SparPriceSourceOrderingTest {
     void theBodyIsOnDiskAtTheMomentTheParserIsCalledAndTheParserSeesTheSameText() {
         Path file = root.resolve("spar/price/2026-12-13/" + OUTLET + "/" + ID + ".json");
         byte[] body = "{\"k\":\"Ü\"}".getBytes(StandardCharsets.UTF_8);
-        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse(body, 7));
+        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse(200, body, 7));
         AtomicBoolean existedDuringParse = new AtomicBoolean();
         when(parser.parse(anyString(), anyString())).thenAnswer(inv -> {
             existedDuringParse.set(Files.exists(file));
@@ -56,7 +56,7 @@ class SparPriceSourceOrderingTest {
     @Test
     void aParseExceptionPropagatesAsTheSameInstance() {
         SparPriceParseException failure = new SparPriceParseException(ID, "bad body", null);
-        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse("{}".getBytes(), 1));
+        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse(200, "{}".getBytes(), 1));
         when(parser.parse(anyString(), anyString())).thenThrow(failure);
 
         assertThatThrownBy(() -> source(root).fetch(ID, OUTLET)).isSameAs(failure);
@@ -65,7 +65,7 @@ class SparPriceSourceOrderingTest {
     @Test
     void theParserIsNeverCalledWhenTheArchiveFails() throws IOException {
         Path notADirectory = Files.writeString(root.resolve("blocker"), "x");
-        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse("{}".getBytes(), 1));
+        when(http.get(ID, OUTLET)).thenReturn(new SparPriceHttpResponse(200, "{}".getBytes(), 1));
 
         assertThatThrownBy(() -> source(notADirectory).fetch(ID, OUTLET))
                 .isInstanceOf(SparPriceFetchException.class);

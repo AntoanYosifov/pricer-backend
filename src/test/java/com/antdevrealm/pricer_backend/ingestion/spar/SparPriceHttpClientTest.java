@@ -104,7 +104,7 @@ class SparPriceHttpClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {404, 429, 500, 503})
+    @ValueSource(ints = {400, 429, 500, 503})
     void nonSuccessIsATypedFailureWithTheStatus(int status) {
         stub(BUTTER, aResponse().withStatus(status));
 
