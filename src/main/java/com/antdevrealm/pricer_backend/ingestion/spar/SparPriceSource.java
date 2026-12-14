@@ -33,19 +33,19 @@ public class SparPriceSource {
             if (!parser.isNoPrice(body)) {
                 throw new SparPriceFetchException(articleId, response.status(), "404 without Spar's no-price code", null);
             }
-            archive(articleId, outletCode, response.body());
+            archive(articleId, outletCode, articleId + ".no-price.json", response.body());
             return new SparPriceResponse.NoPrice(articleId, response.remainingRequests());
         }
 
-        archive(articleId, outletCode, response.body());
+        archive(articleId, outletCode, articleId + ".json", response.body());
         SparPrice price = parser.parse(articleId, body);
         return new SparPriceResponse.Priced(price, response.remainingRequests());
     }
 
-    private void archive(String articleId, String outletCode, byte[] body) {
+    private void archive(String articleId, String outletCode, String fileName, byte[] body) {
         LocalDate observedOn = LocalDate.now(clock);
         try {
-            archive.store(List.of("spar", "price", observedOn.toString(), outletCode, articleId + ".json"), body);
+            archive.store(List.of("spar", "price", observedOn.toString(), outletCode, fileName), body);
         } catch (IOException | IllegalArgumentException e) {
             throw new SparPriceFetchException(articleId, null, "could not archive the raw body", e);
         }
