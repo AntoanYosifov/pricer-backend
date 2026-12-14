@@ -49,18 +49,19 @@ public class SparPriceHttpClient {
             response = restClient.get().uri(uri(articleId, outletCode)).retrieve().toEntity(byte[].class);
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
+            HttpHeaders headers = e.getResponseHeaders() == null ? new HttpHeaders() : e.getResponseHeaders();
+            Integer remaining = remainingRequests(headers, articleId);
             if (status == 404) {
-                HttpHeaders headers = e.getResponseHeaders() == null ? new HttpHeaders() : e.getResponseHeaders();
-                return new SparPriceHttpResponse(status, e.getResponseBodyAsByteArray(),
-                        remainingRequests(headers, articleId));
+                return new SparPriceHttpResponse(status, e.getResponseBodyAsByteArray(), remaining);
             }
-            throw new SparPriceFetchException(articleId, status, e.getStatusText(), e);
+            throw new SparPriceFetchException(articleId, status, remaining, e.getStatusText(), e);
         } catch (RestClientException e) {
-            throw new SparPriceFetchException(articleId, null, e.getMessage(), e);
+            throw new SparPriceFetchException(articleId, null, null, e.getMessage(), e);
         }
         // RestClient only raises on 4xx/5xx, and redirects are not followed: a 3xx would arrive here as success.
         if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new SparPriceFetchException(articleId, response.getStatusCode().value(), "not a 2xx response", null);
+            throw new SparPriceFetchException(articleId, response.getStatusCode().value(),
+                    remainingRequests(response.getHeaders(), articleId), "not a 2xx response", null);
         }
 
         byte[] body = response.getBody() == null ? new byte[0] : response.getBody();

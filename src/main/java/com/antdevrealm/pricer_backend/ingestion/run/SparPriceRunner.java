@@ -13,6 +13,8 @@ import com.antdevrealm.pricer_backend.ingestion.model.RunCounts;
 import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceParseException;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
 import org.slf4j.Logger;
@@ -101,6 +103,10 @@ public class SparPriceRunner {
             progress.seen++;
             fetchOne(plan, listing, progress);
 
+            if (progress.rateLimited) {
+                return "stopped after " + progress.seen + " of " + plan.listings().size()
+                        + " articles: Spar answered 429 Too Many Requests";
+            }
             if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
                 return "stopped after " + progress.seen + " of " + plan.listings().size()
                         + " articles: x-remaining-requests " + progress.minRemaining
@@ -126,10 +132,21 @@ public class SparPriceRunner {
                         plan.outletId(), plan.observedOn(), fetchedAt, plan.runId());
             };
             progress.observations.add(observation);
+        } catch (SparPriceFetchException e) {
+            progress.observeRemaining(e.remainingRequests());
+            progress.rateLimited = Integer.valueOf(429).equals(e.httpStatus());
+            skip(plan, articleId, progress, e);
+        } catch (SparPriceParseException e) {
+            progress.observeRemaining(e.remainingRequests());
+            skip(plan, articleId, progress, e);
         } catch (RuntimeException e) {
-            progress.failed++;
-            log.warn("Spar price run {}: article {} skipped: {}", plan.runId(), articleId, e.getMessage());
+            skip(plan, articleId, progress, e);
         }
+    }
+
+    private static void skip(Plan plan, String articleId, RunProgress progress, RuntimeException e) {
+        progress.failed++;
+        log.warn("Spar price run {}: article {} skipped: {}", plan.runId(), articleId, e.getMessage());
     }
 
     private void finish(UUID runId, RunProgress progress, String stopReason) {
@@ -178,6 +195,7 @@ public class SparPriceRunner {
         int failed;
         int warnings;
         Integer minRemaining;
+        boolean rateLimited;
 
         void observeRemaining(Integer remaining) {
             if (remaining != null && (minRemaining == null || remaining < minRemaining)) {

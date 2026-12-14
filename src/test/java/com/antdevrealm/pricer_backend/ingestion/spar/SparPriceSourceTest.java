@@ -93,7 +93,7 @@ class SparPriceSourceTest {
 
     @Test
     void aFetchFailurePropagatesUnchanged() {
-        SparPriceFetchException failure = new SparPriceFetchException(BUTTER, 503, "Service Unavailable", null);
+        SparPriceFetchException failure = new SparPriceFetchException(BUTTER, 503, null, "Service Unavailable", null);
         when(http.get(BUTTER, OUTLET)).thenThrow(failure);
 
         assertThatThrownBy(() -> source(root).fetch(BUTTER, OUTLET)).isSameAs(failure);

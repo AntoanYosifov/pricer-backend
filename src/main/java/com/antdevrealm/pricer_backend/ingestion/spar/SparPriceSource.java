@@ -31,23 +31,31 @@ public class SparPriceSource {
 
         if (response.isNotFound()) {
             if (!parser.isNoPrice(body)) {
-                throw new SparPriceFetchException(articleId, response.status(), "404 without Spar's no-price code", null);
+                throw new SparPriceFetchException(articleId, response.status(), response.remainingRequests(),
+                        "404 without Spar's no-price code", null);
             }
-            archive(articleId, outletCode, articleId + ".no-price.json", response.body());
+            archive(articleId, outletCode, articleId + ".no-price.json", response);
             return new SparPriceResponse.NoPrice(articleId, response.remainingRequests());
         }
 
-        archive(articleId, outletCode, articleId + ".json", response.body());
-        SparPrice price = parser.parse(articleId, body);
+        archive(articleId, outletCode, articleId + ".json", response);
+        SparPrice price;
+        try {
+            price = parser.parse(articleId, body);
+        } catch (SparPriceParseException e) {
+            e.attachRemainingRequests(response.remainingRequests());
+            throw e;
+        }
         return new SparPriceResponse.Priced(price, response.remainingRequests());
     }
 
-    private void archive(String articleId, String outletCode, String fileName, byte[] body) {
+    private void archive(String articleId, String outletCode, String fileName, SparPriceHttpResponse response) {
         LocalDate observedOn = LocalDate.now(clock);
         try {
-            archive.store(List.of("spar", "price", observedOn.toString(), outletCode, fileName), body);
+            archive.store(List.of("spar", "price", observedOn.toString(), outletCode, fileName), response.body());
         } catch (IOException | IllegalArgumentException e) {
-            throw new SparPriceFetchException(articleId, null, "could not archive the raw body", e);
+            throw new SparPriceFetchException(articleId, null, response.remainingRequests(),
+                    "could not archive the raw body", e);
         }
     }
 }

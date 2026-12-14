@@ -75,7 +75,7 @@ class SparPriceSourceOrderingTest {
 
     @Test
     void theParserIsNeverCalledWhenTheFetchFails() {
-        when(http.get(ID, OUTLET)).thenThrow(new SparPriceFetchException(ID, 500, "boom", null));
+        when(http.get(ID, OUTLET)).thenThrow(new SparPriceFetchException(ID, 500, null, "boom", null));
 
         assertThatThrownBy(() -> source(root).fetch(ID, OUTLET)).isInstanceOf(SparPriceFetchException.class);
 
