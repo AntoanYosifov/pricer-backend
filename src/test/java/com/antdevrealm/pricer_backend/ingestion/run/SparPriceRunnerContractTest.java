@@ -619,21 +619,20 @@ class SparPriceRunnerContractTest {
     }
 
     @Test
-    void retailerWithoutADefaultOutletNeitherFetchesNorReadsAsSuccess() {
+    void retailerWithoutADefaultOutletRecordsAFailedRunAndFetchesNothing() {
         jdbc.execute("UPDATE outlet SET is_default = false");
         for (String a : List.of(A1, A2, A3, A4)) {
             stub(a, noPrice(900));
         }
 
-        try {
-            runner(0).run();
-        } catch (RuntimeException ignored) {
-            // loud is acceptable
-        }
+        UUID runId = runner(0).run();
 
+        Map<String, Object> run = runRow(runId);
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat((String) run.get("error")).contains("no default outlet");
+        assertThat(run.get("finished_at")).isNotNull();
         assertThat(spar.getAllServeEvents()).isEmpty();
         assertThat(observationCount()).isZero();
-        assertThat(jdbc.queryForList("SELECT status FROM ingestion_run WHERE status IN ('SUCCESS', 'RUNNING')")).isEmpty();
     }
 
     // ------------------------------------------------------------------------------------ budget floor
