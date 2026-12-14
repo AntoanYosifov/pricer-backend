@@ -52,6 +52,7 @@ public class PriceObservationWriter {
                 multibuy_discount      = EXCLUDED.multibuy_discount,
                 percentage_discount    = EXCLUDED.percentage_discount,
                 app_voucher            = EXCLUDED.app_voucher
+            WHERE NOT (price_observation.status = 'OK' AND EXCLUDED.status = 'UNAVAILABLE')
             """;
 
     private final NamedParameterJdbcTemplate jdbc;

@@ -139,8 +139,8 @@ public class SparPriceRunner {
         if (stopReason != null) {
             run.fail(clock.instant(), new FailureReason(stopReason), counts);
         } else if (progress.seen > 0 && written == 0) {
-            run.fail(clock.instant(), new FailureReason("no price observation written: all "
-                    + progress.seen + " articles failed"), counts);
+            run.fail(clock.instant(), new FailureReason("no price observation written: "
+                    + progress.seen + " seen, " + progress.failed + " failed"), counts);
         } else {
             run.succeed(clock.instant(), counts);
         }
