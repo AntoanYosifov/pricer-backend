@@ -1,5 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -8,12 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Types;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
 @Repository
 public class PriceObservationWriter {
+
+    private static final Logger log = LoggerFactory.getLogger(PriceObservationWriter.class);
 
     private static final String UPSERT = """
             INSERT INTO price_observation (
@@ -70,7 +73,17 @@ public class PriceObservationWriter {
         SqlParameterSource[] batch = observations.stream()
                 .map(PriceObservationWriter::parameters)
                 .toArray(SqlParameterSource[]::new);
-        return Arrays.stream(jdbc.batchUpdate(UPSERT, batch)).sum();
+        int[] counts = jdbc.batchUpdate(UPSERT, batch);
+        int written = 0;
+        for (int i = 0; i < counts.length; i++) {
+            if (counts[i] == 0) {
+                ObservedPrice kept = observations.get(i);
+                log.info("UNAVAILABLE for retailer product {} at outlet {} on {} not written: the day already has an OK row",
+                        kept.retailerProductId(), kept.outletId(), kept.observedOn());
+            }
+            written += counts[i];
+        }
+        return written;
     }
 
     private static SqlParameterSource parameters(ObservedPrice o) {
