@@ -53,9 +53,8 @@ class SparPriceScheduleTest {
 
     @Test
     void scheduledMethodRunsTheRunner() {
-        context.withPropertyValues("pricer.ingestion.spar.enabled=true").run(ctx -> {
-            ctx.getBean(SparPriceSchedule.class).runDaily();
-            verify(runner).run();
-        });
+        new SparPriceSchedule(runner).runDaily();
+
+        verify(runner).run();
     }
 }

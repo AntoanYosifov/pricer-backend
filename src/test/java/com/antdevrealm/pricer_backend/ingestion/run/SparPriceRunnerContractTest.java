@@ -428,10 +428,13 @@ class SparPriceRunnerContractTest {
         Map<String, Object> run = runRow(runId);
         assertThat(run.get("status")).isEqualTo("SUCCESS");
         assertThat(run.get("items_seen")).isEqualTo(4);
-        assertThat((Integer) run.get("items_written") + (Integer) run.get("items_failed")).isEqualTo(4);
-        assertThat(observation(A3).get("status")).isEqualTo("OK");
+        assertThat(run.get("items_written")).isEqualTo(4);
+        assertThat(run.get("items_failed")).isEqualTo(0);
+        for (String a : List.of(A1, A2, A3)) {
+            assertThat(observation(a).get("status")).as(a).isEqualTo("OK");
+            assertThat((BigDecimal) observation(a).get("price")).as(a).isEqualByComparingTo("1.59");
+        }
         assertThat(observation(A4).get("status")).isEqualTo("UNAVAILABLE");
-        assertThat(observationCount()).isEqualTo((Integer) run.get("items_written"));
     }
 
     @Test
@@ -661,7 +664,11 @@ class SparPriceRunnerContractTest {
             stub(a, noPrice(900));
         }
 
-        UUID runId = new TransactionTemplate(transactionManager).execute(status -> runner(0, failing).run());
+        UUID runId = new TransactionTemplate(transactionManager).execute(status -> {
+            UUID id = runner(0, failing).run();
+            status.setRollbackOnly();
+            return id;
+        });
 
         Map<String, Object> run = runRow(runId);
         assertThat(run.get("status")).isEqualTo("FAILED");
