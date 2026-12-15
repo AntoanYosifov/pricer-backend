@@ -90,8 +90,9 @@ public class SparPriceRunner {
     private Started start() {
         RetailerEntity retailer = retailers.findByCode(RETAILER_CODE)
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' is not seeded"));
-        IngestionRunEntity run = runs.save(new IngestionRunEntity(retailer, IngestionRunKind.PRICE, clock.instant()));
-        return new Started(run.getId(), retailer.getId(), LocalDate.now(clock));
+        Instant startedAt = clock.instant();
+        IngestionRunEntity run = runs.save(new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
+        return new Started(run.getId(), retailer.getId(), LocalDate.ofInstant(startedAt, clock.getZone()));
     }
 
     private Plan plan(Started started) {
