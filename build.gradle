@@ -41,4 +41,7 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// Deployment switches from the developer's shell must not turn on live ingestion inside the tests.
+	['PRICER_SPAR_INGESTION_ENABLED', 'PRICER_SPAR_INGESTION_CRON', 'SPAR_PRICE_URL', 'SPAR_PRODUCT_URL']
+			.each { environment.remove(it) }
 }
