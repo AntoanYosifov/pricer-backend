@@ -47,6 +47,13 @@ public record ObservedPrice(
         requireStorableText("priceReductionReason", priceReductionReason);
     }
 
+    public static ObservedPrice unavailable(UUID retailerProductId, UUID outletId, LocalDate observedOn,
+                                            Instant fetchedAt, UUID ingestionRunId) {
+        return new ObservedPrice(retailerProductId, outletId, observedOn, fetchedAt, ingestionRunId,
+                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null);
+    }
+
     public PriceObservationStatus status() {
         return price == null ? PriceObservationStatus.UNAVAILABLE : PriceObservationStatus.OK;
     }

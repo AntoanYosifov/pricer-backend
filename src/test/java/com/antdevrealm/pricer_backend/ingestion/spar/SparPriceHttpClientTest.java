@@ -104,7 +104,7 @@ class SparPriceHttpClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {404, 429, 500, 503})
+    @ValueSource(ints = {400, 429, 500, 503})
     void nonSuccessIsATypedFailureWithTheStatus(int status) {
         stub(BUTTER, aResponse().withStatus(status));
 
@@ -151,5 +151,49 @@ class SparPriceHttpClientTest {
                 .hasMessageContaining("without a query")
                 .hasMessageNotContaining(spar.baseUrl());
         assertThat(spar.getAllServeEvents()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {301, 403, 429, 500})
+    void aFailedResponseCarriesItsBudget(int status) {
+        stub(BUTTER, aResponse().withStatus(status).withHeader("x-remaining-requests", "42"));
+
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class, e -> {
+                    assertThat(e.httpStatus()).isEqualTo(status);
+                    assertThat(e.remainingRequests()).isEqualTo(42);
+                });
+    }
+
+    @Test
+    void aConnectionFailureHasNoBudget() {
+        stub(BUTTER, aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+
+        assertThatThrownBy(() -> client().get(BUTTER, OUTLET))
+                .isInstanceOfSatisfying(SparPriceFetchException.class,
+                        e -> assertThat(e.remainingRequests()).isNull());
+    }
+
+    @Test
+    void notFoundIsReturnedWithItsBodyAndBudgetForTheSourceToJudge() throws IOException {
+        byte[] body = Files.readAllBytes(Path.of("src/test/resources/fixtures/spar/price-no-price-404.json"));
+        stub(BUTTER, aResponse().withStatus(404).withBody(body).withHeader("x-remaining-requests", "998"));
+
+        SparPriceHttpResponse response = client().get(BUTTER, OUTLET);
+
+        assertThat(response.status()).isEqualTo(404);
+        assertThat(response.isNotFound()).isTrue();
+        assertThat(response.body()).isEqualTo(body);
+        assertThat(response.remainingRequests()).isEqualTo(998);
+    }
+
+    @Test
+    void notFoundWithoutABodyIsEmptyBytes() {
+        stub(BUTTER, aResponse().withStatus(404));
+
+        SparPriceHttpResponse response = client().get(BUTTER, OUTLET);
+
+        assertThat(response.isNotFound()).isTrue();
+        assertThat(response.body()).isEmpty();
     }
 }

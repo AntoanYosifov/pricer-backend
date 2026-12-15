@@ -1,0 +1,216 @@
+package com.antdevrealm.pricer_backend.ingestion.run;
+
+import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
+import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.repository.Listing;
+import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
+import com.antdevrealm.pricer_backend.ingestion.model.FailureReason;
+import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunEntity;
+import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunKind;
+import com.antdevrealm.pricer_backend.ingestion.model.RunCounts;
+import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
+import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
+import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceParseException;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The only caller of {@link IngestionRunEntity#succeed} and {@link IngestionRunEntity#fail}. Fetches run outside
+ * any transaction; the RUNNING row, the batch with its outcome, and a failure record each commit on their own.
+ */
+@Service
+public class SparPriceRunner {
+
+    static final String RETAILER_CODE = "spar";
+
+    private static final Logger log = LoggerFactory.getLogger(SparPriceRunner.class);
+
+    private final SparPriceSource source;
+    private final PriceObservationWriter writer;
+    private final RetailerRepository retailers;
+    private final OutletRepository outlets;
+    private final RetailerProductRepository retailerProducts;
+    private final IngestionRunRepository runs;
+    private final TransactionTemplate tx;
+    private final SparIngestionProperties properties;
+    private final Clock clock;
+
+    public SparPriceRunner(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailers,
+                           OutletRepository outlets, RetailerProductRepository retailerProducts,
+                           IngestionRunRepository runs, PlatformTransactionManager transactionManager,
+                           SparIngestionProperties properties, Clock clock) {
+        this.source = source;
+        this.writer = writer;
+        this.retailers = retailers;
+        this.outlets = outlets;
+        this.retailerProducts = retailerProducts;
+        this.runs = runs;
+        this.tx = new TransactionTemplate(transactionManager);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    public UUID run() {
+        Started started = tx.execute(status -> start());
+        RunProgress progress = new RunProgress();
+        try {
+            Plan plan = tx.execute(status -> plan(started));
+            String stopReason = fetchAll(plan, progress);
+            tx.executeWithoutResult(status -> finish(started.runId(), progress, stopReason));
+        } catch (Throwable e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            recordFailure(started.runId(), progress, e);
+            if (e instanceof Error error) {
+                throw error;
+            }
+        }
+        return started.runId();
+    }
+
+    private Started start() {
+        RetailerEntity retailer = retailers.findByCode(RETAILER_CODE)
+                .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' is not seeded"));
+        Instant startedAt = clock.instant();
+        IngestionRunEntity run = runs.save(new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
+        return new Started(run.getId(), retailer.getId(), LocalDate.ofInstant(startedAt, clock.getZone()));
+    }
+
+    private Plan plan(Started started) {
+        OutletEntity outlet = outlets.findDefaultOf(started.retailerId())
+                .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
+        List<Listing> listings = retailerProducts.findListingsOf(started.retailerId());
+        return new Plan(started.runId(), outlet.getId(), outlet.getExternalCode(), listings, started.observedOn());
+    }
+
+    private String fetchAll(Plan plan, RunProgress progress) throws InterruptedException {
+        for (Listing listing : plan.listings()) {
+            if (progress.seen > 0) {
+                Thread.sleep(properties.requestDelay());
+            }
+            progress.seen++;
+            fetchOne(plan, listing, progress);
+
+            if (progress.rateLimited) {
+                return "stopped after " + progress.seen + " of " + plan.listings().size()
+                        + " articles: Spar answered 429 Too Many Requests";
+            }
+            if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
+                return "stopped after " + progress.seen + " of " + plan.listings().size()
+                        + " articles: x-remaining-requests " + progress.minRemaining
+                        + " is below the floor of " + properties.remainingRequestsFloor();
+            }
+        }
+        return null;
+    }
+
+    private void fetchOne(Plan plan, Listing listing, RunProgress progress) {
+        String articleId = listing.externalId();
+        try {
+            SparPriceResponse response = source.fetch(articleId, plan.outletCode());
+            progress.observeRemaining(response.remainingRequests());
+            Instant fetchedAt = clock.instant();
+            ObservedPrice observation = switch (response) {
+                case SparPriceResponse.Priced priced -> {
+                    progress.warnings += priced.price().warnings().size();
+                    yield priced.price().toObservedPrice(listing.retailerProductId(), plan.outletId(),
+                            plan.observedOn(), fetchedAt, plan.runId());
+                }
+                case SparPriceResponse.NoPrice noPrice -> ObservedPrice.unavailable(listing.retailerProductId(),
+                        plan.outletId(), plan.observedOn(), fetchedAt, plan.runId());
+            };
+            progress.observations.add(observation);
+        } catch (SparPriceFetchException e) {
+            progress.observeRemaining(e.remainingRequests());
+            progress.rateLimited = Integer.valueOf(429).equals(e.httpStatus());
+            skip(plan, articleId, progress, e);
+        } catch (SparPriceParseException e) {
+            progress.observeRemaining(e.remainingRequests());
+            skip(plan, articleId, progress, e);
+        } catch (RuntimeException e) {
+            skip(plan, articleId, progress, e);
+        }
+    }
+
+    private static void skip(Plan plan, String articleId, RunProgress progress, RuntimeException e) {
+        progress.failed++;
+        log.warn("Spar price run {}: article {} skipped: {}", plan.runId(), articleId, e.getMessage());
+    }
+
+    private void finish(UUID runId, RunProgress progress, String stopReason) {
+        int written = writer.write(progress.observations);
+        IngestionRunEntity run = load(runId, progress);
+        RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
+        if (stopReason != null) {
+            run.fail(clock.instant(), new FailureReason(stopReason), counts);
+        } else if (progress.seen > 0 && written == 0) {
+            run.fail(clock.instant(), new FailureReason("no price observation written: "
+                    + progress.seen + " seen, " + progress.failed + " failed"), counts);
+        } else {
+            run.succeed(clock.instant(), counts);
+        }
+        log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, run.getStatus(), counts,
+                progress.minRemaining);
+    }
+
+    private void recordFailure(UUID runId, RunProgress progress, Throwable cause) {
+        try {
+            tx.executeWithoutResult(status -> load(runId, progress).fail(clock.instant(), FailureReason.of(cause),
+                    new RunCounts(progress.seen, null, progress.failed, progress.warnings)));
+            log.error("Spar price run {} failed", runId, cause);
+        } catch (Throwable recordingFailure) {
+            recordingFailure.addSuppressed(cause);
+            log.error("Spar price run {} failed and the failure could not be recorded; original cause: {}",
+                    runId, cause, recordingFailure);
+        }
+    }
+
+    private IngestionRunEntity load(UUID runId, RunProgress progress) {
+        IngestionRunEntity run = runs.findById(runId)
+                .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
+        if (progress.minRemaining != null) {
+            run.observeRemainingRequests(progress.minRemaining);
+        }
+        return run;
+    }
+
+    private record Started(UUID runId, UUID retailerId, LocalDate observedOn) {
+    }
+
+    private record Plan(UUID runId, UUID outletId, String outletCode, List<Listing> listings, LocalDate observedOn) {
+    }
+
+    private static final class RunProgress {
+        final List<ObservedPrice> observations = new ArrayList<>();
+        int seen;
+        int failed;
+        int warnings;
+        Integer minRemaining;
+        boolean rateLimited;
+
+        void observeRemaining(Integer remaining) {
+            if (remaining != null && (minRemaining == null || remaining < minRemaining)) {
+                minRemaining = remaining;
+            }
+        }
+    }
+}

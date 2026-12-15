@@ -230,15 +230,18 @@ class PriceObservationWriterTest {
     }
 
     @Test
-    void aPriceThatDisappearsClearsTheUnitPrice() {
+    void aLaterUnavailableTheSameDayKeepsTheOkRowWhole() {
         writer.write(List.of(sparse(outlet, DAY, FETCHED, run, new BigDecimal("1.99"))));
         jdbc.update("UPDATE price_observation SET unit_price = 7.9600");
 
-        writer.write(List.of(sparse(outlet, DAY, FETCHED, laterRun, null)));
+        writer.write(List.of(sparse(outlet, DAY, FETCHED.plusSeconds(3600), laterRun, null)));
 
         StoredRow row = onlyRow();
-        assertThat(row.status()).isEqualTo("UNAVAILABLE");
-        assertThat(row.unitPrice()).isNull();
+        assertThat(row.status()).isEqualTo("OK");
+        assertThat(row.price()).isEqualByComparingTo("1.99");
+        assertThat(row.unitPrice()).isEqualByComparingTo("7.9600");
+        assertThat(row.ingestionRunId()).isEqualTo(run);
+        assertThat(row.fetchedAt().toInstant()).isEqualTo(FETCHED);
     }
 
     @Test

@@ -1,9 +1,13 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.antdevrealm.pricer_backend.IntegrationTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -246,14 +250,43 @@ class PriceObservationWriterContractTest {
     }
 
     @Test
-    void anOkRowTurnsUnavailableWhenThePriceDisappears() {
+    void anUnavailableNeverReplacesTheSameDaysOkRow() {
         writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99"))));
 
-        writer.write(List.of(price(outlet, DAY, null)));
+        int written = writer.write(List.of(price(outlet, DAY, null)));
 
+        assertThat(written).isZero();
         assertThat(rowCount()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM price_observation", String.class)).isEqualTo("UNAVAILABLE");
-        assertThat(jdbc.queryForObject("SELECT price FROM price_observation", BigDecimal.class)).isNull();
+        assertThat(jdbc.queryForObject("SELECT status FROM price_observation", String.class)).isEqualTo("OK");
+        assertThat(jdbc.queryForObject("SELECT price FROM price_observation", BigDecimal.class)).isEqualByComparingTo("1.99");
+    }
+
+    @Test
+    void eachObservationTheOkRowKeepsOutIsLoggedWithItsIdentity() {
+        writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99"))));
+        Logger logger = (Logger) LoggerFactory.getLogger(PriceObservationWriter.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            writer.write(List.of(price(outlet, DAY, null), price(outlet, DAY.plusDays(1), null)));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
+                .contains(retailerProduct.toString(), outlet.toString(), DAY.toString()));
+    }
+
+    @Test
+    void anUnavailableOnAnotherDayIsStillWritten() {
+        writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99"))));
+
+        int written = writer.write(List.of(price(outlet, DAY.plusDays(1), null)));
+
+        assertThat(written).isEqualTo(1);
+        assertThat(rowCount()).isEqualTo(2);
     }
 
     @Test
