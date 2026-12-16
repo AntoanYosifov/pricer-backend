@@ -20,7 +20,7 @@ block() {
 }
 
 # Regexes live in variables: bash 3.2 (macOS /bin/bash) cannot parse them inline.
-s='(^|[[:space:];&|(`])'
+s='(^|[[:space:];&|(`/])'
 e='([[:space:];&|)]|$)'
 pg_re="${s}(psql|pg_restore|dropdb|createdb|dropuser|pg_ctl)${e}"
 docker_re="${s}(docker|docker-compose|podman|nerdctl|orb)${e}"
