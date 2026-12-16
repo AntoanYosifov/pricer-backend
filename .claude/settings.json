@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Read(~/.gradle/caches/modules-2/files-2.1/org.springframework.boot/**)"
+      "Read(~/.gradle/caches/modules-2/files-2.1/org.springframework.boot/**)",
+      "Bash(.claude/scripts/db-read.sh *)"
     ],
     "ask": [
       "Edit(./src/main/resources/db/migration/**)",
@@ -17,7 +18,16 @@
       "Bash(git reset --hard *)",
       "Bash(git clean *)",
       "Bash(rm -rf *)",
-      "Read(./.env)"
+      "Read(./.env)",
+      "Bash(docker *exec *)",
+      "Bash(docker *run *)",
+      "Bash(docker *volume rm*)",
+      "Bash(docker *volume prune*)",
+      "Bash(docker *system prune*)",
+      "Bash(docker *down -v*)",
+      "Bash(docker *down --volumes*)",
+      "Bash(docker *rm *)",
+      "Bash(psql *)"
     ]
   },
   "skillOverrides": {
@@ -49,6 +59,10 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/no-amend-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/db-guard.sh"
           }
         ]
       }
