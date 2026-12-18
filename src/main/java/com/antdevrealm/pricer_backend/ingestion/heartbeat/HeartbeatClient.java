@@ -1,0 +1,92 @@
+package com.antdevrealm.pricer_backend.ingestion.heartbeat;
+
+import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/** Pings the external run monitor. One attempt per ping; a ping that fails is logged and never thrown. */
+@Component
+public class HeartbeatClient {
+
+    private static final Logger log = LoggerFactory.getLogger(HeartbeatClient.class);
+
+    private final RestClient restClient;
+    private final String url;
+
+    public HeartbeatClient(RestClient.Builder builder, HeartbeatProperties properties) {
+        this.url = properties.url() == null ? "" : properties.url().strip().replaceAll("/+$", "");
+
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(properties.connectTimeout())
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(properties.readTimeout());
+
+        this.restClient = builder.clone().requestFactory(requestFactory).build();
+    }
+
+    public void started() {
+        ping("/start", body(IngestionRunStatus.RUNNING, null, null, null));
+    }
+
+    public void succeeded(UUID runId, int itemsWritten) {
+        ping("", body(IngestionRunStatus.SUCCESS, runId, itemsWritten, null));
+    }
+
+    /** {@code runId} and {@code itemsWritten} are null when the run failed before they were known. */
+    public void failed(UUID runId, Integer itemsWritten, String reason) {
+        ping("/fail", body(IngestionRunStatus.FAILED, runId, itemsWritten, reason));
+    }
+
+    private void ping(String signal, String body) {
+        if (url.isEmpty()) {
+            return;
+        }
+        String name = signal.isEmpty() ? "success" : signal;
+        try {
+            HttpStatusCode status = restClient.post()
+                    .uri(URI.create(url + signal))
+                    .contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
+                    .body(body)
+                    .exchange((request, response) -> response.getStatusCode());
+            if (!status.is2xxSuccessful()) {
+                log.warn("Heartbeat ping {} answered {}", name, status.value());
+            }
+        } catch (RuntimeException e) {
+            // Type only: the exception's message and stack trace contain the secret URL.
+            log.warn("Heartbeat ping {} failed: {}", name, rootCauseType(e));
+        }
+    }
+
+    private static String body(IngestionRunStatus status, UUID runId, Integer itemsWritten, String reason) {
+        StringBuilder body = new StringBuilder("status=").append(status);
+        if (runId != null) {
+            body.append("\nrun_id=").append(runId);
+        }
+        if (itemsWritten != null) {
+            body.append("\nitems_written=").append(itemsWritten);
+        }
+        if (reason != null) {
+            body.append("\nreason=").append(reason);
+        }
+        return body.toString();
+    }
+
+    private static String rootCauseType(Throwable t) {
+        Throwable root = t;
+        while (root.getCause() != null) {
+            root = root.getCause();
+        }
+        return root.getClass().getSimpleName();
+    }
+}
