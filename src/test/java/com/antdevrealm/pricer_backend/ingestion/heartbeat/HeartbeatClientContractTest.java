@@ -151,11 +151,13 @@ class HeartbeatClientContractTest {
     }
 
     @Test
-    void aUrlWithSurroundingWhitespaceNeitherThrowsNorLeaksTheUrl(CapturedOutput output) {
+    void aUrlWithSurroundingWhitespaceStillPingsAndDoesNotLeakTheUrl(CapturedOutput output) {
         answer(ok());
 
         assertThatCode(() -> client(" " + url() + "\n").started()).doesNotThrowAnyException();
 
+        assertThat(monitor.getAllServeEvents()).extracting(event -> event.getRequest().getUrl())
+                .containsExactly("/" + SECRET + "/start");
         assertThat(output).doesNotContain(SECRET);
     }
 

@@ -103,6 +103,20 @@ class HeartbeatClientTest {
         verifyOnlyPing("/" + SECRET + "/start", "status=RUNNING");
     }
 
+    @Test
+    void aQueryInTheUrlStaysBehindTheSignal() {
+        answer(ok());
+        HeartbeatClient client = client(url() + "?create=1");
+
+        client.started();
+        client.succeeded(RUN_ID, 15);
+        client.failed(RUN_ID, 0, "reason");
+
+        assertThat(monitor.getAllServeEvents()).extracting(event -> event.getRequest().getUrl())
+                .containsExactlyInAnyOrder("/" + SECRET + "/start?create=1", "/" + SECRET + "?create=1",
+                        "/" + SECRET + "/fail?create=1");
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  "})

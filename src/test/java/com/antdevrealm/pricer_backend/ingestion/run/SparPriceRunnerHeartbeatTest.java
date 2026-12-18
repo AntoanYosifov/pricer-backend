@@ -26,6 +26,8 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -52,6 +54,7 @@ import static org.mockito.Mockito.when;
 class SparPriceRunnerHeartbeatTest {
 
     private static final String CHECK = "/check";
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T05:30:00Z"), ZoneId.of("Europe/Vienna"));
 
     @RegisterExtension
     static WireMockExtension monitor = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
@@ -103,7 +106,7 @@ class SparPriceRunnerHeartbeatTest {
 
     private SparPriceRunner runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
         return new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs, transactionManager,
-                heartbeat, new SparIngestionProperties(Duration.ZERO, floor), Clock.systemUTC());
+                heartbeat, new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
     }
 
     private SparPriceRunner runner() {

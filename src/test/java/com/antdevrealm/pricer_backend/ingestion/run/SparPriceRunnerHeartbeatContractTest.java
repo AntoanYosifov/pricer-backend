@@ -29,6 +29,8 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +61,7 @@ class SparPriceRunnerHeartbeatContractTest {
 
     private static final String SECRET = "d41d8cd9-secret-check";
     private static final String CHECK = "/" + SECRET;
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T05:30:00Z"), ZoneId.of("Europe/Vienna"));
 
     @RegisterExtension
     static WireMockExtension monitor = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
@@ -110,7 +113,7 @@ class SparPriceRunnerHeartbeatContractTest {
 
     private SparPriceRunner runner(HeartbeatClient heartbeat, PriceObservationWriter writer) {
         return new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs, transactionManager,
-                heartbeat, new SparIngestionProperties(Duration.ZERO, 0), Clock.systemUTC());
+                heartbeat, new SparIngestionProperties(Duration.ZERO, 0), CLOCK);
     }
 
     private SparPriceRunner runner() {
