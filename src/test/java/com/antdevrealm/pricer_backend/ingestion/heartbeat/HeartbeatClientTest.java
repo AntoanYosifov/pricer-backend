@@ -155,6 +155,18 @@ class HeartbeatClientTest {
     }
 
     @Test
+    void anInterruptedThreadStillPingsAndStaysInterrupted() {
+        answer(ok());
+
+        Thread.currentThread().interrupt();
+        client(url()).failed(RUN_ID, null, "InterruptedException");
+
+        assertThat(Thread.interrupted()).isTrue();
+        verifyOnlyPing("/" + SECRET + "/fail",
+                "status=FAILED\nrun_id=" + RUN_ID + "\nreason=InterruptedException");
+    }
+
+    @Test
     void thePropertiesDoNotPrintTheUrl() {
         assertThat(properties(url()).toString()).doesNotContain(SECRET).contains("***");
     }

@@ -52,6 +52,19 @@ class FailureReasonTest {
     }
 
     @Test
+    void typesOfNamesTheTypesAndLeavesOutTheMessages() {
+        Throwable cause = new UncheckedIOException("outer 1.59", new IOException("inner 1.59"));
+
+        assertThat(FailureReason.typesOf(cause).text())
+                .isEqualTo("java.io.UncheckedIOException; caused by java.io.IOException");
+    }
+
+    @Test
+    void typesOfASingleExceptionNamesItOnce() {
+        assertThat(FailureReason.typesOf(new IOException("1.59")).text()).isEqualTo("java.io.IOException");
+    }
+
+    @Test
     void ofRejectsNullThrowable() {
         assertThatThrownBy(() -> FailureReason.of(null)).isInstanceOf(RuntimeException.class);
     }

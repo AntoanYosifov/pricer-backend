@@ -1,0 +1,238 @@
+package com.antdevrealm.pricer_backend.ingestion.run;
+
+import com.antdevrealm.pricer_backend.IntegrationTest;
+import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
+import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
+import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatProperties;
+import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
+import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
+import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.RestClient;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.ok;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+// Truncate, not rollback: the runner commits its own transactions.
+@IntegrationTest
+class SparPriceRunnerHeartbeatTest {
+
+    private static final String CHECK = "/check";
+
+    @RegisterExtension
+    static WireMockExtension monitor = WireMockExtension.newInstance().options(wireMockConfig().dynamicPort()).build();
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PriceObservationWriter writer;
+    @Autowired RetailerRepository retailers;
+    @Autowired OutletRepository outlets;
+    @Autowired RetailerProductRepository retailerProducts;
+    @Autowired IngestionRunRepository runs;
+    @Autowired PlatformTransactionManager transactionManager;
+
+    private final SparPriceSource source = mock(SparPriceSource.class);
+
+    @BeforeEach
+    void seed() {
+        truncate();
+        UUID retailer = id("INSERT INTO retailer (code, name, website_url) VALUES ('spar', 'SPAR', 'https://example.org') RETURNING id");
+        id("INSERT INTO outlet (retailer_id, external_code, name, is_default) VALUES (?, '8999', 'national', true) RETURNING id", retailer);
+        UUID category = id("INSERT INTO category (slug) VALUES ('c') RETURNING id");
+        for (String articleId : List.of("1000001", "1000002")) {
+            UUID product = id("INSERT INTO product (slug, name, category_id, unit_type) VALUES (?, 'p', ?, 'WEIGHT') RETURNING id",
+                    "p" + articleId, category);
+            id("INSERT INTO retailer_product (retailer_id, product_id, external_id, url) VALUES (?, ?, ?, 'https://example.org/p') RETURNING id",
+                    retailer, product, articleId);
+        }
+        when(source.fetch(anyString(), anyString()))
+                .thenAnswer(call -> new SparPriceResponse.NoPrice(call.getArgument(0), 900));
+        answer(ok());
+    }
+
+    @AfterEach
+    void truncate() {
+        jdbc.execute("TRUNCATE retailer, outlet, category, product, retailer_product, ingestion_run, price_observation");
+    }
+
+    private UUID id(String sql, Object... args) {
+        return jdbc.queryForObject(sql, UUID.class, args);
+    }
+
+    private static void answer(ResponseDefinitionBuilder response) {
+        monitor.stubFor(post(anyUrl()).willReturn(response));
+    }
+
+    private static HeartbeatClient heartbeat(String url) {
+        return new HeartbeatClient(RestClient.builder(),
+                new HeartbeatProperties(url, Duration.ofSeconds(1), Duration.ofMillis(300)));
+    }
+
+    private SparPriceRunner runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
+        return new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs, transactionManager,
+                heartbeat, new SparIngestionProperties(Duration.ZERO, floor), Clock.systemUTC());
+    }
+
+    private SparPriceRunner runner() {
+        return runner(heartbeat(monitor.baseUrl() + CHECK), writer, 0);
+    }
+
+    private static List<String> pings() {
+        return monitor.getAllServeEvents().stream()
+                .map(ServeEvent::getRequest)
+                .sorted(Comparator.comparing(r -> r.getLoggedDate()))
+                .map(r -> r.getUrl() + " " + r.getBodyAsString().replace('\n', ' '))
+                .toList();
+    }
+
+    private void assertSucceededWithBothRows(UUID runId) {
+        assertThat(jdbc.queryForMap("SELECT status, items_seen, items_written, items_failed, error FROM ingestion_run WHERE id = ?", runId))
+                .containsEntry("status", "SUCCESS").containsEntry("items_seen", 2)
+                .containsEntry("items_written", 2).containsEntry("items_failed", 0).containsEntry("error", null);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM price_observation", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void aSuccessfulRunPingsStartThenSuccess() {
+        UUID runId = runner().run();
+
+        assertThat(pings()).containsExactlyInAnyOrder(
+                CHECK + "/start status=RUNNING",
+                CHECK + " status=SUCCESS run_id=" + runId + " items_written=2");
+    }
+
+    @Test
+    void startGoesOutBeforeTheFirstFetchAndSuccessAfterTheCommit() {
+        List<String> order = new ArrayList<>();
+        HeartbeatClient heartbeat = mock(HeartbeatClient.class);
+        doAnswer(call -> order.add("start")).when(heartbeat).started();
+        when(source.fetch(anyString(), anyString())).thenAnswer(call -> {
+            order.add("fetch");
+            return new SparPriceResponse.NoPrice(call.getArgument(0), 900);
+        });
+        doAnswer(call -> {
+            order.add("success");
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertSucceededWithBothRows(call.getArgument(0));
+            return null;
+        }).when(heartbeat).succeeded(any(), anyInt());
+
+        runner(heartbeat, writer, 0).run();
+
+        assertThat(order).containsExactly("start", "fetch", "fetch", "success");
+    }
+
+    @Test
+    void aRunThatEndsFailedPingsFailWithItsReason() {
+        when(source.fetch(anyString(), anyString()))
+                .thenThrow(new IllegalStateException("blocked"));
+
+        UUID runId = runner().run();
+
+        assertThat(pings()).containsExactlyInAnyOrder(
+                CHECK + "/start status=RUNNING",
+                CHECK + "/fail status=FAILED run_id=" + runId
+                        + " items_written=0 reason=no price observation written: 2 seen, 2 failed");
+    }
+
+    @Test
+    void aRunStoppedEarlyPingsFailWithWhatItWrote() {
+        UUID runId = runner(heartbeat(monitor.baseUrl() + CHECK), writer, 901).run();
+
+        assertThat(pings()).hasSize(2).anySatisfy(ping -> assertThat(ping)
+                .startsWith(CHECK + "/fail status=FAILED run_id=" + runId + " items_written=1 reason=stopped after 1 of 2"));
+    }
+
+    @Test
+    void aCrashPingsFailWithoutTheExceptionMessage() {
+        PriceObservationWriter failing = mock(PriceObservationWriter.class);
+        when(failing.write(anyList()))
+                .thenThrow(new DataIntegrityViolationException("Failing row contains (1.59)"));
+
+        UUID runId = runner(heartbeat(monitor.baseUrl() + CHECK), failing, 0).run();
+
+        assertThat(pings()).containsExactlyInAnyOrder(
+                CHECK + "/start status=RUNNING",
+                CHECK + "/fail status=FAILED run_id=" + runId
+                        + " reason=org.springframework.dao.DataIntegrityViolationException");
+        assertThat(jdbc.queryForObject("SELECT error FROM ingestion_run WHERE id = ?", String.class, runId))
+                .contains("1.59");
+    }
+
+    @Test
+    void anErrorPingsFailAndIsStillThrown() {
+        when(source.fetch(anyString(), anyString())).thenThrow(new OutOfMemoryError("test"));
+
+        assertThatThrownBy(() -> runner().run()).isInstanceOf(OutOfMemoryError.class);
+
+        assertThat(pings()).hasSize(2).anySatisfy(ping -> assertThat(ping)
+                .startsWith(CHECK + "/fail").endsWith("reason=java.lang.OutOfMemoryError"));
+    }
+
+    @Test
+    void aMissingRetailerPingsFailWithoutARunId() {
+        truncate();
+
+        assertThatIllegalStateException().isThrownBy(() -> runner().run()).withMessageContaining("not seeded");
+
+        assertThat(pings()).containsExactlyInAnyOrder(
+                CHECK + "/start status=RUNNING",
+                CHECK + "/fail status=FAILED reason=java.lang.IllegalStateException");
+    }
+
+    @Test
+    void withoutAUrlTheRunMakesNoPings() {
+        assertSucceededWithBothRows(runner(heartbeat(""), writer, 0).run());
+
+        assertThat(pings()).isEmpty();
+    }
+
+    @Test
+    void aMonitorAnswering500DoesNotChangeTheRun() {
+        answer(aResponse().withStatus(500));
+
+        assertSucceededWithBothRows(runner().run());
+
+        assertThat(pings()).hasSize(2);
+    }
+
+    @Test
+    void aMonitorThatTimesOutDoesNotChangeTheRun() {
+        answer(ok().withFixedDelay(1_000));
+
+        assertSucceededWithBothRows(runner().run());
+    }
+}
