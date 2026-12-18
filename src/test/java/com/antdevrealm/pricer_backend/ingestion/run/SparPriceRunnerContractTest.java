@@ -11,6 +11,7 @@ import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductReposito
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
 import com.antdevrealm.pricer_backend.ingestion.archive.RawPayloadArchive;
 import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
+import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparApiProperties;
@@ -139,7 +140,7 @@ class SparPriceRunnerContractTest {
 
     private SparPriceRunner runnerOver(SparPriceSource source, PriceObservationWriter w, Duration delay, int floor) {
         return new SparPriceRunner(source, w, retailers, outlets, retailerProducts, runs, transactionManager,
-                new SparIngestionProperties(delay, floor), CLOCK);
+                mock(HeartbeatClient.class), new SparIngestionProperties(delay, floor), CLOCK);
     }
 
     private SparPriceSource sourceOver(SparPriceHttpClient http) {
@@ -684,7 +685,7 @@ class SparPriceRunnerContractTest {
             return new SparPriceResponse.NoPrice(inv.getArgument(0), 900);
         });
         SparPriceRunner runner = new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs,
-                transactionManager, new SparIngestionProperties(Duration.ZERO, 0), clock);
+                transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(Duration.ZERO, 0), clock);
 
         runner.run();
 

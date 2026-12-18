@@ -53,6 +53,8 @@ public class HeartbeatClient {
             return;
         }
         String name = signal.isEmpty() ? "success" : signal;
+        // An interrupted thread (app shutting down) can't send HTTP, and that is when /fail matters most.
+        boolean interrupted = Thread.interrupted();
         try {
             HttpStatusCode status = restClient.post()
                     .uri(URI.create(url + signal))
@@ -65,6 +67,10 @@ public class HeartbeatClient {
         } catch (RuntimeException e) {
             // Type only: the exception's message and stack trace contain the secret URL.
             log.warn("Heartbeat ping {} failed: {}", name, rootCauseType(e));
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

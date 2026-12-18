@@ -23,6 +23,17 @@ public record FailureReason(String text) {
         return new FailureReason(text);
     }
 
+    /** Like {@link #of}, without the messages: safe to send outside, where an exception's text may not go. */
+    public static FailureReason typesOf(Throwable cause) {
+        Objects.requireNonNull(cause, "cause");
+        Throwable root = rootCause(cause);
+        String text = cause.getClass().getName();
+        if (root != cause) {
+            text += "; caused by " + root.getClass().getName();
+        }
+        return new FailureReason(text);
+    }
+
     private static Throwable rootCause(Throwable t) {
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable current = t;
