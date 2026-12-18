@@ -1,5 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.heartbeat;
 
+import com.antdevrealm.pricer_backend.ingestion.model.FailureReason;
 import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -57,7 +59,7 @@ public class HeartbeatClient {
         boolean interrupted = Thread.interrupted();
         try {
             HttpStatusCode status = restClient.post()
-                    .uri(URI.create(url + signal))
+                    .uri(uri(signal))
                     .contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
                     .body(body)
                     .exchange((request, response) -> response.getStatusCode());
@@ -66,7 +68,7 @@ public class HeartbeatClient {
             }
         } catch (RuntimeException e) {
             // Type only: the exception's message and stack trace contain the secret URL.
-            log.warn("Heartbeat ping {} failed: {}", name, rootCauseType(e));
+            log.warn("Heartbeat ping {} failed: {}", name, FailureReason.typesOf(e).text());
         } finally {
             if (interrupted) {
                 Thread.currentThread().interrupt();
@@ -88,11 +90,7 @@ public class HeartbeatClient {
         return body.toString();
     }
 
-    private static String rootCauseType(Throwable t) {
-        Throwable root = t;
-        while (root.getCause() != null) {
-            root = root.getCause();
-        }
-        return root.getClass().getSimpleName();
+    private URI uri(String signal) {
+        return UriComponentsBuilder.fromUriString(url).path(signal).build(true).toUri();
     }
 }
