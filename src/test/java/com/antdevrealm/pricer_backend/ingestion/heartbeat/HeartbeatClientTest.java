@@ -118,6 +118,21 @@ class HeartbeatClientTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"", "/"})
+    void aSlashEndingTheQueryIsKeptWhileOneEndingThePathIsDropped(String pathEnd) {
+        answer(ok());
+        HeartbeatClient client = client(url() + pathEnd + "?token=abc/");
+
+        client.started();
+        client.succeeded(RUN_ID, 15);
+        client.failed(RUN_ID, 0, "reason");
+
+        assertThat(monitor.getAllServeEvents()).extracting(event -> event.getRequest().getUrl())
+                .containsExactlyInAnyOrder("/" + SECRET + "/start?token=abc/", "/" + SECRET + "?token=abc/",
+                        "/" + SECRET + "/fail?token=abc/");
+    }
+
+    @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  "})
     void withoutAUrlNothingIsSentOrLogged(String blank, CapturedOutput output) {
