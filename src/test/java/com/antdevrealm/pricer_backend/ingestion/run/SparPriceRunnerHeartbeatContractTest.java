@@ -68,10 +68,10 @@ class SparPriceRunnerHeartbeatContractTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired PriceObservationWriter writer;
-    @Autowired RetailerRepository retailers;
-    @Autowired OutletRepository outlets;
-    @Autowired RetailerProductRepository retailerProducts;
-    @Autowired IngestionRunRepository runs;
+    @Autowired RetailerRepository retailerRepo;
+    @Autowired OutletRepository outletRepo;
+    @Autowired RetailerProductRepository retailerProductRepo;
+    @Autowired IngestionRunRepository ingestionRunRepo;
     @Autowired PlatformTransactionManager transactionManager;
 
     private final SparPriceSource source = mock(SparPriceSource.class);
@@ -112,8 +112,8 @@ class SparPriceRunnerHeartbeatContractTest {
     }
 
     private SparPriceRunner runner(HeartbeatClient heartbeat, PriceObservationWriter writer) {
-        return new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs, transactionManager,
-                heartbeat, new SparIngestionProperties(Duration.ZERO, 0), CLOCK);
+        return new SparPriceRunner(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
+                transactionManager, heartbeat, new SparIngestionProperties(Duration.ZERO, 0), CLOCK);
     }
 
     private SparPriceRunner runner() {

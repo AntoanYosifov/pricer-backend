@@ -36,20 +36,20 @@ class SeedLoader {
     private final SeedFileReader reader = new SeedFileReader();
     private final SeedFileValidator validator = new SeedFileValidator();
 
-    private final RetailerRepository retailerRepository;
-    private final OutletRepository outletRepository;
-    private final CategoryRepository categoryRepository;
-    private final ProductRepository productRepository;
-    private final RetailerProductRepository retailerProductRepository;
+    private final RetailerRepository retailerRepo;
+    private final OutletRepository outletRepo;
+    private final CategoryRepository categoryRepo;
+    private final ProductRepository productRepo;
+    private final RetailerProductRepository retailerProductRepo;
 
-    SeedLoader(RetailerRepository retailerRepository, OutletRepository outletRepository,
-               CategoryRepository categoryRepository, ProductRepository productRepository,
-               RetailerProductRepository retailerProductRepository) {
-        this.retailerRepository = retailerRepository;
-        this.outletRepository = outletRepository;
-        this.categoryRepository = categoryRepository;
-        this.productRepository = productRepository;
-        this.retailerProductRepository = retailerProductRepository;
+    SeedLoader(RetailerRepository retailerRepo, OutletRepository outletRepo,
+               CategoryRepository categoryRepo, ProductRepository productRepo,
+               RetailerProductRepository retailerProductRepo) {
+        this.retailerRepo = retailerRepo;
+        this.outletRepo = outletRepo;
+        this.categoryRepo = categoryRepo;
+        this.productRepo = productRepo;
+        this.retailerProductRepo = retailerProductRepo;
     }
 
     private record OutletKey(UUID retailerId, String externalCode) {
@@ -78,8 +78,8 @@ class SeedLoader {
     }
 
     private Map<String, RetailerEntity> upsertRetailers(List<SeedFile.Retailer> yaml, String source) {
-        Map<String, RetailerEntity> byCode = index(retailerRepository.findAll(), RetailerEntity::getCode);
-        Map<OutletKey, OutletEntity> outlets = index(outletRepository.findAll(),
+        Map<String, RetailerEntity> byCode = index(retailerRepo.findAll(), RetailerEntity::getCode);
+        Map<OutletKey, OutletEntity> outlets = index(outletRepo.findAll(),
                 o -> new OutletKey(o.getRetailer().getId(), o.getExternalCode()));
         Map<UUID, String> defaultOutlets = outlets.values().stream()
                 .filter(OutletEntity::isDefault)
@@ -88,7 +88,7 @@ class SeedLoader {
         for (SeedFile.Retailer r : yaml) {
             RetailerEntity retailer = byCode.get(r.code());
             if (retailer == null) {
-                retailer = retailerRepository.save(new RetailerEntity(r.code(), r.name(), r.websiteUrl()));
+                retailer = retailerRepo.save(new RetailerEntity(r.code(), r.name(), r.websiteUrl()));
                 byCode.put(r.code(), retailer);
             } else {
                 retailer.setName(r.name());
@@ -103,7 +103,7 @@ class SeedLoader {
                                 + "' outlet '" + o.externalCode() + "' would be a second default next to '"
                                 + existingDefault + "'. Moving the default is a manual two-step UPDATE.", null);
                     }
-                    outletRepository.save(new OutletEntity(retailer, o.externalCode(), o.name(), o.isDefault()));
+                    outletRepo.save(new OutletEntity(retailer, o.externalCode(), o.name(), o.isDefault()));
                 } else {
                     outlet.setName(o.name());
                     if (outlet.isDefault() != o.isDefault()) {
@@ -118,8 +118,8 @@ class SeedLoader {
     }
 
     private Map<String, ProductEntity> upsertProducts(List<SeedFile.Product> yaml, String source) {
-        Map<String, CategoryEntity> categories = index(categoryRepository.findAll(), CategoryEntity::getSlug);
-        Map<String, ProductEntity> bySlug = index(productRepository.findAll(), ProductEntity::getSlug);
+        Map<String, CategoryEntity> categories = index(categoryRepo.findAll(), CategoryEntity::getSlug);
+        Map<String, ProductEntity> bySlug = index(productRepo.findAll(), ProductEntity::getSlug);
         Set<String> inYaml = new HashSet<>();
 
         for (SeedFile.Product p : yaml) {
@@ -127,7 +127,7 @@ class SeedLoader {
             CategoryEntity category = categories.computeIfAbsent(p.category(), this::createCategory);
             ProductEntity product = bySlug.get(p.slug());
             if (product == null) {
-                product = productRepository.save(new ProductEntity(p.slug(), p.name(), category, p.unitType()));
+                product = productRepo.save(new ProductEntity(p.slug(), p.name(), category, p.unitType()));
                 bySlug.put(p.slug(), product);
             } else {
                 if (product.getUnitType() != p.unitType()) {
@@ -149,12 +149,12 @@ class SeedLoader {
     private CategoryEntity createCategory(String slug) {
         CategoryEntity category = new CategoryEntity(slug);
         category.setName(slug);
-        return categoryRepository.save(category);
+        return categoryRepo.save(category);
     }
 
     private void upsertRetailerProducts(List<SeedFile.Product> yaml, Map<String, RetailerEntity> retailers,
                                         Map<String, ProductEntity> products, String source) {
-        Map<ListingKey, RetailerProductEntity> existing = index(retailerProductRepository.findAll(),
+        Map<ListingKey, RetailerProductEntity> existing = index(retailerProductRepo.findAll(),
                 rp -> new ListingKey(rp.getRetailer().getId(), rp.getExternalId()));
         Set<ListingKey> inYaml = new HashSet<>();
 
@@ -167,7 +167,7 @@ class SeedLoader {
                 inYaml.add(key);
                 RetailerProductEntity rp = existing.get(key);
                 if (rp == null) {
-                    retailerProductRepository.save(
+                    retailerProductRepo.save(
                             new RetailerProductEntity(retailer, product, listing.externalId(), listing.url()));
                 } else {
                     ProductEntity current = rp.getProduct();

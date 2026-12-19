@@ -45,25 +45,25 @@ public class SparPriceRunner {
 
     private final SparPriceSource source;
     private final PriceObservationWriter writer;
-    private final RetailerRepository retailers;
-    private final OutletRepository outlets;
-    private final RetailerProductRepository retailerProducts;
-    private final IngestionRunRepository runs;
+    private final RetailerRepository retailerRepo;
+    private final OutletRepository outletRepo;
+    private final RetailerProductRepository retailerProductRepo;
+    private final IngestionRunRepository ingestionRunRepo;
     private final TransactionTemplate tx;
     private final HeartbeatClient heartbeat;
     private final SparIngestionProperties properties;
     private final Clock clock;
 
-    public SparPriceRunner(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailers,
-                           OutletRepository outlets, RetailerProductRepository retailerProducts,
-                           IngestionRunRepository runs, PlatformTransactionManager transactionManager,
+    public SparPriceRunner(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailerRepo,
+                           OutletRepository outletRepo, RetailerProductRepository retailerProductRepo,
+                           IngestionRunRepository ingestionRunRepo, PlatformTransactionManager transactionManager,
                            HeartbeatClient heartbeat, SparIngestionProperties properties, Clock clock) {
         this.source = source;
         this.writer = writer;
-        this.retailers = retailers;
-        this.outlets = outlets;
-        this.retailerProducts = retailerProducts;
-        this.runs = runs;
+        this.retailerRepo = retailerRepo;
+        this.outletRepo = outletRepo;
+        this.retailerProductRepo = retailerProductRepo;
+        this.ingestionRunRepo = ingestionRunRepo;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.heartbeat = heartbeat;
@@ -109,17 +109,18 @@ public class SparPriceRunner {
     }
 
     private Started start() {
-        RetailerEntity retailer = retailers.findByCode(RETAILER_CODE)
+        RetailerEntity retailer = retailerRepo.findByCode(RETAILER_CODE)
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' is not seeded"));
         Instant startedAt = clock.instant();
-        IngestionRunEntity run = runs.save(new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
+        IngestionRunEntity run = ingestionRunRepo.save(
+                new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
         return new Started(run.getId(), retailer.getId(), LocalDate.ofInstant(startedAt, clock.getZone()));
     }
 
     private Plan plan(Started started) {
-        OutletEntity outlet = outlets.findDefaultOf(started.retailerId())
+        OutletEntity outlet = outletRepo.findDefaultOf(started.retailerId())
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
-        List<Listing> listings = retailerProducts.findListingsOf(started.retailerId());
+        List<Listing> listings = retailerProductRepo.findListingsOf(started.retailerId());
         return new Plan(started.runId(), outlet.getId(), outlet.getExternalCode(), listings, started.observedOn());
     }
 
@@ -208,7 +209,7 @@ public class SparPriceRunner {
     }
 
     private IngestionRunEntity load(UUID runId, RunProgress progress) {
-        IngestionRunEntity run = runs.findById(runId)
+        IngestionRunEntity run = ingestionRunRepo.findById(runId)
                 .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
         if (progress.minRemaining != null) {
             run.observeRemainingRequests(progress.minRemaining);
