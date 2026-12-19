@@ -113,14 +113,18 @@ The code in `com.antdevrealm.pricer_backend` is grouped by what it does:
 
 Dependencies go one way: `ingestion` → `price` → `catalog`.
 
-## How this repo is built
+## Agentic engineering workflow
 
-I build this project with AI agents and make the architecture decisions myself. The setup is in [`.claude/`](.claude):
+This repository is also a hands-on AI engineering project. Features are built in a multi-agent workflow with Claude Code: I own the architecture, and the agents implement, test and review. The agents, skills and guardrails are versioned in [`.claude/`](.claude).
 
-- **One agent writes tests without seeing the production code.** It works from the issue and the project documentation, so it tests what was asked for, not what was written.
-- **Another agent reviews feature branches** before the pull request opens. It can read, but not change anything.
-- **Scripts enforce these limits.** Hooks block an agent that steps outside its role, and the AI's database access is read-only.
-- **Every pull request** goes through a build, the full test suite and a secret scan before it can be merged.
+**The agentic loop:** issue → implementation → adversarial tests → AI review → human decision → pull request → CI
+
+- **Agent orchestration.** A main coding agent implements the feature and delegates to specialised subagents, each with its own model, context and tool permissions.
+- **Adversarial QA agent.** It writes spec-driven tests from the issue and the project documentation. It can't read the production code, so it tests what was asked for, not what was written.
+- **Critic agent.** A read-only reviewer checks the branch before the pull request opens. Context isolation keeps the review independent: it never sees the coding agent's conversation.
+- **Deterministic guardrails.** Hooks block tool calls outside an agent's role, and the agents' database access is read-only.
+- **Reusable agent skills.** Debugging, verification, code review and issue drafting run as versioned skills, refined in retrospectives.
+- **Human in the loop.** I make the architecture decisions, judge the findings and merge every pull request, once CI has passed the build, the full test suite and a secret scan.
 
 ## Data and legal
 
