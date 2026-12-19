@@ -1,10 +1,11 @@
-package com.antdevrealm.pricer_backend.ingestion.run;
+package com.antdevrealm.pricer_backend.ingestion.service;
 
 import com.antdevrealm.pricer_backend.IntegrationTest;
 import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
 import com.antdevrealm.pricer_backend.ingestion.archive.RawPayloadArchive;
+import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparApiProperties;
@@ -72,10 +73,10 @@ class SparPriceRunnerTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired PriceObservationWriter writer;
-    @Autowired RetailerRepository retailers;
-    @Autowired OutletRepository outlets;
-    @Autowired RetailerProductRepository retailerProducts;
-    @Autowired IngestionRunRepository runs;
+    @Autowired RetailerRepository retailerRepo;
+    @Autowired OutletRepository outletRepo;
+    @Autowired RetailerProductRepository retailerProductRepo;
+    @Autowired IngestionRunRepository ingestionRunRepo;
     @Autowired PlatformTransactionManager transactionManager;
 
     UUID retailer;
@@ -108,8 +109,8 @@ class SparPriceRunnerTest {
         SparApiProperties api = new SparApiProperties(spar.baseUrl() + ROUTE, "pricer-test", Duration.ofSeconds(1), Duration.ofSeconds(1));
         SparPriceSource source = new SparPriceSource(new SparPriceHttpClient(RestClient.builder(), api),
                 new RawPayloadArchive(archiveRoot), new SparPriceParser(), CLOCK);
-        return new SparPriceRunner(source, writer, retailers, outlets, retailerProducts, runs, transactionManager,
-                new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
+        return new SparPriceRunner(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
+                transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
     }
 
     private SparPriceRunner runner() {

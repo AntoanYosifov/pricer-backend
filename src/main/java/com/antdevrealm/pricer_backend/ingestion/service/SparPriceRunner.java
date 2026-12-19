@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.run;
+package com.antdevrealm.pricer_backend.ingestion.service;
 
 import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
 import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
@@ -6,6 +6,7 @@ import com.antdevrealm.pricer_backend.catalog.repository.Listing;
 import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
+import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
 import com.antdevrealm.pricer_backend.ingestion.model.FailureReason;
 import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunEntity;
 import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunKind;
@@ -44,61 +45,82 @@ public class SparPriceRunner {
 
     private final SparPriceSource source;
     private final PriceObservationWriter writer;
-    private final RetailerRepository retailers;
-    private final OutletRepository outlets;
-    private final RetailerProductRepository retailerProducts;
-    private final IngestionRunRepository runs;
+    private final RetailerRepository retailerRepo;
+    private final OutletRepository outletRepo;
+    private final RetailerProductRepository retailerProductRepo;
+    private final IngestionRunRepository ingestionRunRepo;
     private final TransactionTemplate tx;
+    private final HeartbeatClient heartbeat;
     private final SparIngestionProperties properties;
     private final Clock clock;
 
-    public SparPriceRunner(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailers,
-                           OutletRepository outlets, RetailerProductRepository retailerProducts,
-                           IngestionRunRepository runs, PlatformTransactionManager transactionManager,
-                           SparIngestionProperties properties, Clock clock) {
+    public SparPriceRunner(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailerRepo,
+                           OutletRepository outletRepo, RetailerProductRepository retailerProductRepo,
+                           IngestionRunRepository ingestionRunRepo, PlatformTransactionManager transactionManager,
+                           HeartbeatClient heartbeat, SparIngestionProperties properties, Clock clock) {
         this.source = source;
         this.writer = writer;
-        this.retailers = retailers;
-        this.outlets = outlets;
-        this.retailerProducts = retailerProducts;
-        this.runs = runs;
+        this.retailerRepo = retailerRepo;
+        this.outletRepo = outletRepo;
+        this.retailerProductRepo = retailerProductRepo;
+        this.ingestionRunRepo = ingestionRunRepo;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.heartbeat = heartbeat;
         this.properties = properties;
         this.clock = clock;
     }
 
     public UUID run() {
-        Started started = tx.execute(status -> start());
+        heartbeat.started();
+        Started started;
+        try {
+            started = tx.execute(status -> start());
+        } catch (Throwable e) {
+            heartbeat.failed(null, null, FailureReason.typesOf(e).text());
+            throw e;
+        }
+
         RunProgress progress = new RunProgress();
+        Outcome outcome;
         try {
             Plan plan = tx.execute(status -> plan(started));
             String stopReason = fetchAll(plan, progress);
-            tx.executeWithoutResult(status -> finish(started.runId(), progress, stopReason));
+            outcome = tx.execute(status -> finish(started.runId(), progress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
             recordFailure(started.runId(), progress, e);
+            // Types only: a database error's message can quote the rejected row, prices included.
+            heartbeat.failed(started.runId(), null, FailureReason.typesOf(e).text());
             if (e instanceof Error error) {
                 throw error;
             }
+            return started.runId();
+        }
+
+        if (outcome.failure() == null) {
+            heartbeat.succeeded(started.runId(), outcome.written());
+        } else {
+            heartbeat.failed(started.runId(), outcome.written(), outcome.failure());
         }
         return started.runId();
     }
 
     private Started start() {
-        RetailerEntity retailer = retailers.findByCode(RETAILER_CODE)
+        RetailerEntity retailer = retailerRepo.findByCode(RETAILER_CODE)
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' is not seeded"));
         Instant startedAt = clock.instant();
-        IngestionRunEntity run = runs.save(new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
+        IngestionRunEntity run = ingestionRunRepo.save(
+                new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
         return new Started(run.getId(), retailer.getId(), LocalDate.ofInstant(startedAt, clock.getZone()));
     }
 
     private Plan plan(Started started) {
-        OutletEntity outlet = outlets.findDefaultOf(started.retailerId())
+        OutletEntity outlet = outletRepo.findDefaultOf(started.retailerId())
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
-        List<Listing> listings = retailerProducts.findListingsOf(started.retailerId());
+        List<Listing> listings = retailerProductRepo.findListingsOf(started.retailerId());
         return new Plan(started.runId(), outlet.getId(), outlet.getExternalCode(), listings, started.observedOn());
     }
 
@@ -156,20 +178,22 @@ public class SparPriceRunner {
         log.warn("Spar price run {}: article {} skipped: {}", plan.runId(), articleId, e.getMessage());
     }
 
-    private void finish(UUID runId, RunProgress progress, String stopReason) {
+    private Outcome finish(UUID runId, RunProgress progress, String stopReason) {
         int written = writer.write(progress.observations);
         IngestionRunEntity run = load(runId, progress);
         RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
-        if (stopReason != null) {
-            run.fail(clock.instant(), new FailureReason(stopReason), counts);
-        } else if (progress.seen > 0 && written == 0) {
-            run.fail(clock.instant(), new FailureReason("no price observation written: "
-                    + progress.seen + " seen, " + progress.failed + " failed"), counts);
-        } else {
+        String failure = stopReason;
+        if (failure == null && progress.seen > 0 && written == 0) {
+            failure = "no price observation written: " + progress.seen + " seen, " + progress.failed + " failed";
+        }
+        if (failure == null) {
             run.succeed(clock.instant(), counts);
+        } else {
+            run.fail(clock.instant(), new FailureReason(failure), counts);
         }
         log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, run.getStatus(), counts,
                 progress.minRemaining);
+        return new Outcome(written, failure);
     }
 
     private void recordFailure(UUID runId, RunProgress progress, Throwable cause) {
@@ -185,7 +209,7 @@ public class SparPriceRunner {
     }
 
     private IngestionRunEntity load(UUID runId, RunProgress progress) {
-        IngestionRunEntity run = runs.findById(runId)
+        IngestionRunEntity run = ingestionRunRepo.findById(runId)
                 .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
         if (progress.minRemaining != null) {
             run.observeRemainingRequests(progress.minRemaining);
@@ -197,6 +221,10 @@ public class SparPriceRunner {
     }
 
     private record Plan(UUID runId, UUID outletId, String outletCode, List<Listing> listings, LocalDate observedOn) {
+    }
+
+    /** {@code failure} is null when the run succeeded. */
+    private record Outcome(int written, String failure) {
     }
 
     private static final class RunProgress {
