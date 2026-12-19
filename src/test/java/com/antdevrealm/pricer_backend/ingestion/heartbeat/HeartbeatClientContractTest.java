@@ -98,7 +98,7 @@ class HeartbeatClientContractTest {
     }
 
     @ParameterizedTest
-    @EnumSource(Fault.class)
+    @EnumSource(value = Fault.class, names = "MALFORMED_RESPONSE_CHUNK", mode = EnumSource.Mode.EXCLUDE)
     void aBrokenAnswerIsOneRequestOneWarningAndNoException(Fault fault, CapturedOutput output) {
         answer(aResponse().withFault(fault));
 
@@ -106,6 +106,17 @@ class HeartbeatClientContractTest {
 
         assertThat(monitor.getAllServeEvents()).hasSize(1);
         assertThat(output).contains("WARN").doesNotContain(SECRET);
+    }
+
+    /** A valid 200 precedes the garbage, so whether the client sees a failure is a race: no claim about a warning. */
+    @Test
+    void garbageAfterATwoHundredIsOneRequestAndNoException(CapturedOutput output) {
+        answer(aResponse().withFault(Fault.MALFORMED_RESPONSE_CHUNK));
+
+        assertThatCode(() -> client(url()).failed(RUN_ID, 2, "reason")).doesNotThrowAnyException();
+
+        assertThat(monitor.getAllServeEvents()).hasSize(1);
+        assertThat(output).doesNotContain(SECRET);
     }
 
     @Test
