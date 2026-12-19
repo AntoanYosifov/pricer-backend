@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.run;
+package com.antdevrealm.pricer_backend.ingestion.service;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

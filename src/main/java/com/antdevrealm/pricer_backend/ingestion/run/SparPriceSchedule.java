@@ -1,5 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.run;
 
+import com.antdevrealm.pricer_backend.ingestion.service.SparPriceRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;

@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.run;
+package com.antdevrealm.pricer_backend.ingestion.service;
 
 import com.antdevrealm.pricer_backend.IntegrationTest;
 import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;

@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.run;
+package com.antdevrealm.pricer_backend.ingestion.service;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;

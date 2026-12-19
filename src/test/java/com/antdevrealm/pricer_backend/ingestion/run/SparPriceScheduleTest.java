@@ -1,5 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.run;
 
+import com.antdevrealm.pricer_backend.ingestion.service.SparPriceRunner;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.config.CronTask;
