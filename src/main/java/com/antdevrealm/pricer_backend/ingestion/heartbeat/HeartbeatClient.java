@@ -14,6 +14,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Pings the external run monitor. One attempt per ping; a ping that fails is logged and never thrown. */
@@ -26,7 +27,7 @@ public class HeartbeatClient {
     private final String url;
 
     public HeartbeatClient(RestClient.Builder builder, HeartbeatProperties properties) {
-        this.url = properties.url() == null ? "" : properties.url().strip().replaceAll("/+$", "");
+        this.url = properties.url() == null ? "" : properties.url().strip();
 
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(properties.connectTimeout())
@@ -91,6 +92,8 @@ public class HeartbeatClient {
     }
 
     private URI uri(String signal) {
-        return UriComponentsBuilder.fromUriString(url).path(signal).build(true).toUri();
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(url);
+        String path = Objects.requireNonNullElse(builder.build(true).getPath(), "").replaceAll("/+$", "");
+        return builder.replacePath(path + signal).build(true).toUri();
     }
 }
