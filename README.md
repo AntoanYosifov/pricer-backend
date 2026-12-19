@@ -121,9 +121,9 @@ This repository is also a hands-on AI engineering project. Features are built in
 
 - **Agent orchestration.** A main coding agent implements the feature and delegates to specialised subagents, each with its own model, context and tool permissions.
 - **Adversarial QA agent.** It writes spec-driven tests from the issue and the project documentation. It can't read the production code, so it tests what was asked for, not what was written.
-- **Critic agent.** A read-only reviewer checks the branch before the pull request opens. Context isolation keeps the review independent: it never sees the coding agent's conversation.
+- **Critic agent.** A read-only reviewer checks feature branches before the pull request opens. Context isolation keeps the review independent: it never sees the coding agent's conversation.
 - **Deterministic guardrails.** Hooks block tool calls outside an agent's role, and the agents' database access is read-only.
-- **Reusable agent skills.** Debugging, verification, code review and issue drafting run as versioned skills, refined in retrospectives.
+- **Reusable agent skills.** Issue drafting, debugging, verification and handling review feedback run as versioned skills. Retrospectives feed improvements back into the set.
 - **Human in the loop.** I make the architecture decisions, judge the findings and merge every pull request, once CI has passed the build, the full test suite and a secret scan.
 
 ## Data and legal
