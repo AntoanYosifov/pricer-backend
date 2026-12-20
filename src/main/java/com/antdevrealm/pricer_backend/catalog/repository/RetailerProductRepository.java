@@ -1,5 +1,6 @@
 package com.antdevrealm.pricer_backend.catalog.repository;
 
+import com.antdevrealm.pricer_backend.catalog.dto.ListingDto;
 import com.antdevrealm.pricer_backend.catalog.entity.RetailerProductEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -12,9 +13,9 @@ import java.util.UUID;
 public interface RetailerProductRepository extends JpaRepository<RetailerProductEntity, UUID> {
 
     @Query("""
-            select new com.antdevrealm.pricer_backend.catalog.repository.Listing(rp.id, rp.externalId)
+            select new com.antdevrealm.pricer_backend.catalog.dto.ListingDto(rp.id, rp.externalId)
             from RetailerProductEntity rp
             where rp.retailer.id = :retailerId
             order by rp.externalId""")
-    List<Listing> findListingsOf(UUID retailerId);
+    List<ListingDto> findListingsOf(UUID retailerId);
 }

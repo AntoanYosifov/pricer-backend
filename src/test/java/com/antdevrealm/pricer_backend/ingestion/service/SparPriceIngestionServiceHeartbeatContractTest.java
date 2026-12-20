@@ -57,7 +57,7 @@ import static org.mockito.Mockito.when;
  * own transactions.
  */
 @IntegrationTest
-class SparPriceRunnerHeartbeatContractTest {
+class SparPriceIngestionServiceHeartbeatContractTest {
 
     private static final String SECRET = "d41d8cd9-secret-check";
     private static final String CHECK = "/" + SECRET;
@@ -111,12 +111,12 @@ class SparPriceRunnerHeartbeatContractTest {
                 new HeartbeatProperties(monitor.baseUrl() + CHECK, Duration.ofSeconds(1), Duration.ofMillis(300)));
     }
 
-    private SparPriceRunner runner(HeartbeatClient heartbeat, PriceObservationWriter writer) {
-        return new SparPriceRunner(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
+    private SparPriceIngestionService runner(HeartbeatClient heartbeat, PriceObservationWriter writer) {
+        return new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
                 transactionManager, heartbeat, new SparIngestionProperties(Duration.ZERO, 0), CLOCK);
     }
 
-    private SparPriceRunner runner() {
+    private SparPriceIngestionService runner() {
         return runner(heartbeat(), writer);
     }
 

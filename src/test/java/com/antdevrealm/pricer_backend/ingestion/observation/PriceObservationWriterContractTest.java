@@ -1,9 +1,10 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
+import com.antdevrealm.pricer_backend.IntegrationTest;
+import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.antdevrealm.pricer_backend.IntegrationTest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void aBatchOfThreeHundredDistinctDaysReturnsThreeHundredOnInsertAndOnUpdate() {
-        List<ObservedPrice> batch = new ArrayList<>();
+        List<PriceObservationDto> batch = new ArrayList<>();
         for (int i = 0; i < 300; i++) {
             batch.add(price(outlet, DAY.plusDays(i), new BigDecimal("1.99")));
         }
@@ -85,11 +86,11 @@ class PriceObservationWriterContractTest {
 
     @Test
     void aBatchOfThreeHundredFailingOnItsLastRowLeavesNothing() {
-        List<ObservedPrice> batch = new ArrayList<>();
+        List<PriceObservationDto> batch = new ArrayList<>();
         for (int i = 0; i < 300; i++) {
             batch.add(price(outlet, DAY.plusDays(i), new BigDecimal("1.99")));
         }
-        batch.add(new ObservedPrice(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
+        batch.add(new PriceObservationDto(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null));
 
@@ -100,7 +101,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void aFailingFirstRowAlsoLeavesTheValidRowsAfterItUnwritten() {
-        ObservedPrice unknown = new ObservedPrice(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
+        PriceObservationDto unknown = new PriceObservationDto(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -114,12 +115,12 @@ class PriceObservationWriterContractTest {
     @Test
     void aFailingBatchLeavesAnExistingRowWithItsOldValues() {
         writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99"))));
-        ObservedPrice unknown = new ObservedPrice(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
+        PriceObservationDto unknown = new PriceObservationDto(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
                 new BigDecimal("9.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
         assertThatThrownBy(() -> writer.write(List.of(
-                new ObservedPrice(retailerProduct, outlet, DAY, FETCHED.plusSeconds(60), laterRun, null,
+                new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED.plusSeconds(60), laterRun, null,
                         new BigDecimal("5.55"), null, null, null, null, null,
                         null, null, null, null, null, null, null, null, null),
                 unknown)))
@@ -133,7 +134,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void anUnknownOutletIsAForeignKeyViolationOnOutletId() {
-        ObservedPrice unknown = new ObservedPrice(retailerProduct, UUID.randomUUID(), DAY, FETCHED, run, null,
+        PriceObservationDto unknown = new PriceObservationDto(retailerProduct, UUID.randomUUID(), DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -148,7 +149,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void anUnknownIngestionRunIsAForeignKeyViolationOnIngestionRunId() {
-        ObservedPrice unknown = new ObservedPrice(retailerProduct, outlet, DAY, FETCHED, UUID.randomUUID(), null,
+        PriceObservationDto unknown = new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED, UUID.randomUUID(), null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -163,7 +164,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void aFailureInsideTheCallersTransactionStillSurfacesAsDataAccessException() {
-        ObservedPrice unknown = new ObservedPrice(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
+        PriceObservationDto unknown = new PriceObservationDto(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -198,7 +199,7 @@ class PriceObservationWriterContractTest {
         writer.write(List.of(price(outlet, DAY, new BigDecimal("1.99")), price(otherOutlet, DAY, new BigDecimal("3.33"))));
         UUID otherId = jdbc.queryForObject("SELECT id FROM price_observation WHERE outlet_id = ?", UUID.class, otherOutlet);
 
-        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, FETCHED.plusSeconds(60), laterRun, null,
+        writer.write(List.of(new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED.plusSeconds(60), laterRun, null,
                 new BigDecimal("2.22"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null)));
 
@@ -213,7 +214,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void reUpsertingTheIdenticalBatchChangesNothing() {
-        List<ObservedPrice> batch = List.of(price(outlet, DAY, new BigDecimal("1.99")), price(otherOutlet, DAY, new BigDecimal("3.33")));
+        List<PriceObservationDto> batch = List.of(price(outlet, DAY, new BigDecimal("1.99")), price(otherOutlet, DAY, new BigDecimal("3.33")));
         writer.write(batch);
         List<UUID> idsBefore = jdbc.queryForList("SELECT id FROM price_observation ORDER BY price", UUID.class);
 
@@ -240,7 +241,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void anUnavailableRowKeepsItsRegularAndOmnibusPrices() {
-        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, FETCHED, run, null,
+        writer.write(List.of(new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED, run, null,
                 null, new BigDecimal("2.49"), new BigDecimal("1.89"), null, null, null,
                 null, null, null, null, null, null, null, null, null)));
 
@@ -291,7 +292,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void moneyAtTheColumnLimitsAndOddScalesRoundTripExactly() {
-        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, FETCHED, run, null,
+        writer.write(List.of(new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED, run, null,
                 new BigDecimal("99999999.99"), new BigDecimal("1E+2"), new BigDecimal("1.500"),
                 new BigDecimal("99999999.9999"), new BigDecimal("9999999.999"), "KG",
                 null, null, null, null, null, null, null, null, null)));
@@ -305,7 +306,7 @@ class PriceObservationWriterContractTest {
 
     @Test
     void textFieldsAreStoredVerbatimIncludingUmlautsWhitespaceAndEmptyString() {
-        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, FETCHED, run, null,
+        writer.write(List.of(new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, " Stück ",
                 null, null, null, null, null, "", null, null, null)));
 
@@ -317,7 +318,7 @@ class PriceObservationWriterContractTest {
     void fetchedAtKeepsMicrosecondPrecisionAcrossTheViennaMidnight() {
         Instant lateUtc = Instant.parse("2026-12-12T23:30:00.123456Z");
 
-        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, lateUtc, run, null,
+        writer.write(List.of(new PriceObservationDto(retailerProduct, outlet, DAY, lateUtc, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null)));
 
@@ -362,8 +363,8 @@ class PriceObservationWriterContractTest {
         assertThat(rowCount()).isEqualTo(1);
     }
 
-    private ObservedPrice price(UUID outletId, LocalDate day, BigDecimal price) {
-        return new ObservedPrice(retailerProduct, outletId, day, FETCHED, run, null,
+    private PriceObservationDto price(UUID outletId, LocalDate day, BigDecimal price) {
+        return new PriceObservationDto(retailerProduct, outletId, day, FETCHED, run, null,
                 price, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
     }

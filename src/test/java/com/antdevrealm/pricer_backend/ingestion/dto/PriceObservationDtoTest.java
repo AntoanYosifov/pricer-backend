@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.observation;
+package com.antdevrealm.pricer_backend.ingestion.dto;
 
 import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import org.junit.jupiter.api.Test;
@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class ObservedPriceTest {
+class PriceObservationDtoTest {
 
     private static final UUID PRODUCT = UUID.randomUUID();
     private static final UUID OUTLET = UUID.randomUUID();
@@ -22,20 +22,20 @@ class ObservedPriceTest {
     private static final LocalDate DAY = LocalDate.of(2026, 12, 13);
     private static final Instant FETCHED = Instant.parse("2026-12-13T05:00:00Z");
 
-    private static ObservedPrice withKeys(UUID product, UUID outlet, LocalDate day, Instant fetched, UUID run) {
-        return new ObservedPrice(product, outlet, day, fetched, run, null,
+    private static PriceObservationDto withKeys(UUID product, UUID outlet, LocalDate day, Instant fetched, UUID run) {
+        return new PriceObservationDto(product, outlet, day, fetched, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
     }
 
-    private static ObservedPrice withPrices(BigDecimal price, BigDecimal regular, BigDecimal omnibus) {
-        return new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+    private static PriceObservationDto withPrices(BigDecimal price, BigDecimal regular, BigDecimal omnibus) {
+        return new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 price, regular, omnibus, null, null, null,
                 null, null, null, null, null, null, null, null, null);
     }
 
-    private static ObservedPrice withSourceUnit(BigDecimal unitPrice, BigDecimal unitQuantity) {
-        return new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+    private static PriceObservationDto withSourceUnit(BigDecimal unitPrice, BigDecimal unitQuantity) {
+        return new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 new BigDecimal("1.99"), null, null, unitPrice, unitQuantity, "KG",
                 null, null, null, null, null, null, null, null, null);
     }
@@ -101,7 +101,7 @@ class ObservedPriceTest {
 
     @Test
     void acceptsSourceUnitValuesAtTheirColumnScale() {
-        ObservedPrice observed = withSourceUnit(new BigDecimal("7.9600"), new BigDecimal("1.000"));
+        PriceObservationDto observed = withSourceUnit(new BigDecimal("7.9600"), new BigDecimal("1.000"));
 
         assertThat(observed.sourceUnitPrice()).isEqualByComparingTo("7.96");
         assertThat(observed.sourceUnitQuantity()).isEqualByComparingTo("1");
@@ -109,11 +109,11 @@ class ObservedPriceTest {
 
     @Test
     void rejectsANulCharacterInEachTextFieldNamingIt() {
-        assertThatThrownBy(() -> new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+        assertThatThrownBy(() -> new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 new BigDecimal("1.99"), null, null, null, null, "K\0g",
                 null, null, null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("sourceUnit");
-        assertThatThrownBy(() -> new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+        assertThatThrownBy(() -> new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, true, null, "MW\0ST", null, null, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("priceReductionReason");
@@ -121,7 +121,7 @@ class ObservedPriceTest {
 
     @Test
     void acceptsAllOptionalFieldsAsNull() {
-        ObservedPrice observed = withPrices(null, null, null);
+        PriceObservationDto observed = withPrices(null, null, null);
 
         assertThat(observed.sourcePriceDate()).isNull();
         assertThat(observed.onPromotion()).isNull();

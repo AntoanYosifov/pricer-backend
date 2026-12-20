@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.observation;
+package com.antdevrealm.pricer_backend.ingestion.dto;
 
 import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 
@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
-public record ObservedPrice(
+public record PriceObservationDto(
         UUID retailerProductId,
         UUID outletId,
         LocalDate observedOn,
@@ -32,7 +32,7 @@ public record ObservedPrice(
         Boolean appVoucher
 ) {
 
-    public ObservedPrice {
+    public PriceObservationDto {
         Objects.requireNonNull(retailerProductId, "retailerProductId");
         Objects.requireNonNull(outletId, "outletId");
         Objects.requireNonNull(observedOn, "observedOn");
@@ -47,9 +47,9 @@ public record ObservedPrice(
         requireStorableText("priceReductionReason", priceReductionReason);
     }
 
-    public static ObservedPrice unavailable(UUID retailerProductId, UUID outletId, LocalDate observedOn,
+    public static PriceObservationDto unavailable(UUID retailerProductId, UUID outletId, LocalDate observedOn,
                                             Instant fetchedAt, UUID ingestionRunId) {
-        return new ObservedPrice(retailerProductId, outletId, observedOn, fetchedAt, ingestionRunId,
+        return new PriceObservationDto(retailerProductId, outletId, observedOn, fetchedAt, ingestionRunId,
                 null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
     }

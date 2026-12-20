@@ -51,7 +51,7 @@ import static org.mockito.Mockito.when;
 
 // Truncate, not rollback: the runner commits its own transactions.
 @IntegrationTest
-class SparPriceRunnerHeartbeatTest {
+class SparPriceIngestionServiceHeartbeatTest {
 
     private static final String CHECK = "/check";
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T05:30:00Z"), ZoneId.of("Europe/Vienna"));
@@ -104,12 +104,12 @@ class SparPriceRunnerHeartbeatTest {
                 new HeartbeatProperties(url, Duration.ofSeconds(1), Duration.ofMillis(300)));
     }
 
-    private SparPriceRunner runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
-        return new SparPriceRunner(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
+    private SparPriceIngestionService runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
+        return new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
                 transactionManager, heartbeat, new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
     }
 
-    private SparPriceRunner runner() {
+    private SparPriceIngestionService runner() {
         return runner(heartbeat(monitor.baseUrl() + CHECK), writer, 0);
     }
 

@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.observation;
+package com.antdevrealm.pricer_backend.ingestion.dto;
 
 import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import org.junit.jupiter.api.Test;
@@ -13,8 +13,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// Adversarial contract tests, independent of ObservedPriceTest.
-class ObservedPriceContractTest {
+// Adversarial contract tests, independent of PriceObservationDtoTest.
+class PriceObservationDtoContractTest {
 
     private static final UUID PRODUCT = UUID.randomUUID();
     private static final UUID OUTLET = UUID.randomUUID();
@@ -22,14 +22,14 @@ class ObservedPriceContractTest {
     private static final LocalDate DAY = LocalDate.of(2026, 12, 13);
     private static final Instant FETCHED = Instant.parse("2026-12-13T05:00:00Z");
 
-    private static ObservedPrice prices(BigDecimal price, BigDecimal regular, BigDecimal omnibus) {
-        return new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+    private static PriceObservationDto prices(BigDecimal price, BigDecimal regular, BigDecimal omnibus) {
+        return new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 price, regular, omnibus, null, null, null,
                 null, null, null, null, null, null, null, null, null);
     }
 
-    private static ObservedPrice sourceUnit(BigDecimal unitPrice, BigDecimal quantity) {
-        return new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+    private static PriceObservationDto sourceUnit(BigDecimal unitPrice, BigDecimal quantity) {
+        return new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 new BigDecimal("1.99"), null, null, unitPrice, quantity, "KG",
                 null, null, null, null, null, null, null, null, null);
     }
@@ -55,7 +55,7 @@ class ObservedPriceContractTest {
     void everyPriceKindAcceptsAValueThatFitsWithoutRounding(String value) {
         BigDecimal v = new BigDecimal(value);
 
-        ObservedPrice observed = prices(v, v, v);
+        PriceObservationDto observed = prices(v, v, v);
 
         assertThat(observed.price()).isSameAs(v);
         assertThat(observed.regularPrice()).isSameAs(v);
@@ -82,7 +82,7 @@ class ObservedPriceContractTest {
 
     @Test
     void aRegularAndOmnibusPriceWithoutAPriceIsUnavailable() {
-        ObservedPrice observed = prices(null, new BigDecimal("2.49"), new BigDecimal("1.89"));
+        PriceObservationDto observed = prices(null, new BigDecimal("2.49"), new BigDecimal("1.89"));
 
         assertThat(observed.status()).isEqualTo(PriceObservationStatus.UNAVAILABLE);
         assertThat(observed.regularPrice()).isEqualByComparingTo("2.49");
@@ -111,15 +111,15 @@ class ObservedPriceContractTest {
 
     @Test
     void twoRecordsWithTheSameValuesAreEqual() {
-        ObservedPrice a = prices(new BigDecimal("1.99"), null, null);
-        ObservedPrice b = prices(new BigDecimal("1.99"), null, null);
+        PriceObservationDto a = prices(new BigDecimal("1.99"), null, null);
+        PriceObservationDto b = prices(new BigDecimal("1.99"), null, null);
 
         assertThat(a).isEqualTo(b).hasSameHashCodeAs(b);
     }
 
     @Test
     void textFieldsAreKeptVerbatimWithoutTrimming() {
-        ObservedPrice observed = new ObservedPrice(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
+        PriceObservationDto observed = new PriceObservationDto(PRODUCT, OUTLET, DAY, FETCHED, RUN, null,
                 new BigDecimal("1.99"), null, null, null, null, " KG ",
                 null, null, null, null, null, "  ", null, null, null);
 

@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
 
 // Truncate, not rollback: the runner commits its own transactions.
 @IntegrationTest
-class SparPriceRunnerTest {
+class SparPriceIngestionServiceTest {
 
     private static final String ROUTE = "/ecom/pw/v1/price/v2/store/at";
     private static final String OUTLET = "8999";
@@ -101,19 +101,19 @@ class SparPriceRunnerTest {
         jdbc.execute("TRUNCATE retailer, outlet, category, product, retailer_product, ingestion_run, price_observation");
     }
 
-    private SparPriceRunner runner(int floor) {
+    private SparPriceIngestionService runner(int floor) {
         return runner(floor, writer);
     }
 
-    private SparPriceRunner runner(int floor, PriceObservationWriter writer) {
+    private SparPriceIngestionService runner(int floor, PriceObservationWriter writer) {
         SparApiProperties api = new SparApiProperties(spar.baseUrl() + ROUTE, "pricer-test", Duration.ofSeconds(1), Duration.ofSeconds(1));
         SparPriceSource source = new SparPriceSource(new SparPriceHttpClient(RestClient.builder(), api),
                 new RawPayloadArchive(archiveRoot), new SparPriceParser(), CLOCK);
-        return new SparPriceRunner(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
+        return new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
                 transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
     }
 
-    private SparPriceRunner runner() {
+    private SparPriceIngestionService runner() {
         return runner(0);
     }
 

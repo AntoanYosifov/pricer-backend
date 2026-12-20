@@ -2,7 +2,7 @@ package com.antdevrealm.pricer_backend.ingestion.service;
 
 import com.antdevrealm.pricer_backend.catalog.entity.OutletEntity;
 import com.antdevrealm.pricer_backend.catalog.entity.RetailerEntity;
-import com.antdevrealm.pricer_backend.catalog.repository.Listing;
+import com.antdevrealm.pricer_backend.catalog.dto.ListingDto;
 import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
@@ -11,7 +11,7 @@ import com.antdevrealm.pricer_backend.ingestion.value.FailureReason;
 import com.antdevrealm.pricer_backend.ingestion.entity.IngestionRunEntity;
 import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunKind;
 import com.antdevrealm.pricer_backend.ingestion.value.RunCounts;
-import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
+import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
@@ -37,11 +37,11 @@ import java.util.UUID;
  * any transaction; the RUNNING row, the batch with its outcome, and a failure record each commit on their own.
  */
 @Service
-public class SparPriceRunner {
+public class SparPriceIngestionService {
 
     static final String RETAILER_CODE = "spar";
 
-    private static final Logger log = LoggerFactory.getLogger(SparPriceRunner.class);
+    private static final Logger log = LoggerFactory.getLogger(SparPriceIngestionService.class);
 
     private final SparPriceSource source;
     private final PriceObservationWriter writer;
@@ -54,7 +54,7 @@ public class SparPriceRunner {
     private final SparIngestionProperties properties;
     private final Clock clock;
 
-    public SparPriceRunner(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailerRepo,
+    public SparPriceIngestionService(SparPriceSource source, PriceObservationWriter writer, RetailerRepository retailerRepo,
                            OutletRepository outletRepo, RetailerProductRepository retailerProductRepo,
                            IngestionRunRepository ingestionRunRepo, PlatformTransactionManager transactionManager,
                            HeartbeatClient heartbeat, SparIngestionProperties properties, Clock clock) {
@@ -120,12 +120,12 @@ public class SparPriceRunner {
     private Plan plan(Started started) {
         OutletEntity outlet = outletRepo.findDefaultOf(started.retailerId())
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
-        List<Listing> listings = retailerProductRepo.findListingsOf(started.retailerId());
+        List<ListingDto> listings = retailerProductRepo.findListingsOf(started.retailerId());
         return new Plan(started.runId(), outlet.getId(), outlet.getExternalCode(), listings, started.observedOn());
     }
 
     private String fetchAll(Plan plan, RunProgress progress) throws InterruptedException {
-        for (Listing listing : plan.listings()) {
+        for (ListingDto listing : plan.listings()) {
             if (progress.seen > 0) {
                 Thread.sleep(properties.requestDelay());
             }
@@ -145,19 +145,19 @@ public class SparPriceRunner {
         return null;
     }
 
-    private void fetchOne(Plan plan, Listing listing, RunProgress progress) {
+    private void fetchOne(Plan plan, ListingDto listing, RunProgress progress) {
         String articleId = listing.externalId();
         try {
             SparPriceResponse response = source.fetch(articleId, plan.outletCode());
             progress.observeRemaining(response.remainingRequests());
             Instant fetchedAt = clock.instant();
-            ObservedPrice observation = switch (response) {
+            PriceObservationDto observation = switch (response) {
                 case SparPriceResponse.Priced priced -> {
                     progress.warnings += priced.price().warnings().size();
-                    yield priced.price().toObservedPrice(listing.retailerProductId(), plan.outletId(),
+                    yield priced.price().toPriceObservationDto(listing.retailerProductId(), plan.outletId(),
                             plan.observedOn(), fetchedAt, plan.runId());
                 }
-                case SparPriceResponse.NoPrice noPrice -> ObservedPrice.unavailable(listing.retailerProductId(),
+                case SparPriceResponse.NoPrice noPrice -> PriceObservationDto.unavailable(listing.retailerProductId(),
                         plan.outletId(), plan.observedOn(), fetchedAt, plan.runId());
             };
             progress.observations.add(observation);
@@ -220,7 +220,7 @@ public class SparPriceRunner {
     private record Started(UUID runId, UUID retailerId, LocalDate observedOn) {
     }
 
-    private record Plan(UUID runId, UUID outletId, String outletCode, List<Listing> listings, LocalDate observedOn) {
+    private record Plan(UUID runId, UUID outletId, String outletCode, List<ListingDto> listings, LocalDate observedOn) {
     }
 
     /** {@code failure} is null when the run succeeded. */
@@ -228,7 +228,7 @@ public class SparPriceRunner {
     }
 
     private static final class RunProgress {
-        final List<ObservedPrice> observations = new ArrayList<>();
+        final List<PriceObservationDto> observations = new ArrayList<>();
         int seen;
         int failed;
         int warnings;

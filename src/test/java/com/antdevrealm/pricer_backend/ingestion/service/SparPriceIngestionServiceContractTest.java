@@ -10,7 +10,7 @@ import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
 import com.antdevrealm.pricer_backend.ingestion.archive.RawPayloadArchive;
-import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
+import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
@@ -75,7 +75,7 @@ import static org.mockito.Mockito.when;
  * public constructor signatures only. Truncate, not rollback: the runner commits its own transactions.
  */
 @IntegrationTest
-class SparPriceRunnerContractTest {
+class SparPriceIngestionServiceContractTest {
 
     private static final String ROUTE = "/ecom/pw/v1/price/v2/store/at";
     private static final String OUTLET = "8999";
@@ -138,8 +138,8 @@ class SparPriceRunnerContractTest {
         return new SparPriceHttpClient(RestClient.builder(), api);
     }
 
-    private SparPriceRunner runnerOver(SparPriceSource source, PriceObservationWriter w, Duration delay, int floor) {
-        return new SparPriceRunner(source, w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
+    private SparPriceIngestionService runnerOver(SparPriceSource source, PriceObservationWriter w, Duration delay, int floor) {
+        return new SparPriceIngestionService(source, w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
                 transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(delay, floor), CLOCK);
     }
 
@@ -147,11 +147,11 @@ class SparPriceRunnerContractTest {
         return new SparPriceSource(http, new RawPayloadArchive(archiveRoot), new SparPriceParser(), CLOCK);
     }
 
-    private SparPriceRunner runner(int floor) {
+    private SparPriceIngestionService runner(int floor) {
         return runnerOver(sourceOver(wireMockClient(spar.baseUrl() + ROUTE)), writer, Duration.ZERO, floor);
     }
 
-    private SparPriceRunner runner(int floor, PriceObservationWriter w) {
+    private SparPriceIngestionService runner(int floor, PriceObservationWriter w) {
         return runnerOver(sourceOver(wireMockClient(spar.baseUrl() + ROUTE)), w, Duration.ZERO, floor);
     }
 
@@ -417,7 +417,7 @@ class SparPriceRunnerContractTest {
     @Test
     void articleCostsAtMostItselfWhateverTheOptionalFieldsHold() {
         // negative comparison price and a lone surrogate are accepted by the parser; whatever the
-        // ObservedPrice constructor or the database makes of them must not take the neighbours down
+        // PriceObservationDto constructor or the database makes of them must not take the neighbours down
         stub(A1, ok(pricedBody(A1, "1.59", ",\"comparisonPrice\":{\"price\":-6.36,\"quantity\":1,\"unit\":\"kg\"}")));
         stub(A2, ok(pricedBody(A2, "1.59", ",\"aktionsKennzeichen\":{\"preisGesenkt\":"
                 + "{\"isPreisGesenkt\":true,\"preisGesenktType\":\"\\ud800\"}}")));
@@ -461,7 +461,7 @@ class SparPriceRunnerContractTest {
 
     @Test
     void blankPriceUrlNeverReadsAsASuccessAndWritesNothing() {
-        SparPriceRunner runner = runnerOver(sourceOver(wireMockClient("")), writer, Duration.ZERO, 0);
+        SparPriceIngestionService runner = runnerOver(sourceOver(wireMockClient("")), writer, Duration.ZERO, 0);
 
         try {
             runner.run();
@@ -490,7 +490,7 @@ class SparPriceRunnerContractTest {
 
         UUID runId = runner(0, fake).run();
 
-        verify(fake, times(1)).write(argThat((List<ObservedPrice> batch) -> batch.size() == 3));
+        verify(fake, times(1)).write(argThat((List<PriceObservationDto> batch) -> batch.size() == 3));
         Map<String, Object> run = runRow(runId);
         assertThat(run.get("items_written")).isEqualTo(2);
         assertThat(run.get("items_failed")).isEqualTo(1);
@@ -684,7 +684,7 @@ class SparPriceRunnerContractTest {
             clock.advance(Duration.ofHours(1));
             return new SparPriceResponse.NoPrice(inv.getArgument(0), 900);
         });
-        SparPriceRunner runner = new SparPriceRunner(source, writer, retailerRepo, outletRepo, retailerProductRepo,
+        SparPriceIngestionService runner = new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo,
                 ingestionRunRepo, transactionManager, mock(HeartbeatClient.class),
                 new SparIngestionProperties(Duration.ZERO, 0), clock);
 
@@ -858,7 +858,7 @@ class SparPriceRunnerContractTest {
                 default -> priced(a, "1.59", 900);
             });
         }
-        SparPriceRunner runner = runnerOver(sourceOver(wireMockClient(spar.baseUrl() + ROUTE)), writer,
+        SparPriceIngestionService runner = runnerOver(sourceOver(wireMockClient(spar.baseUrl() + ROUTE)), writer,
                 Duration.ofMillis(300), 0);
 
         runner.run();
@@ -882,6 +882,6 @@ class SparPriceRunnerContractTest {
         UUID runId = runner(0, fake).run();
 
         assertThat(runRow(runId).get("items_written")).isEqualTo(0);
-        verify(fake, never()).write(argThat((List<ObservedPrice> batch) -> !batch.isEmpty()));
+        verify(fake, never()).write(argThat((List<PriceObservationDto> batch) -> !batch.isEmpty()));
     }
 }

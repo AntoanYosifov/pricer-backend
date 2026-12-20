@@ -1,5 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.spar;
 
+import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,7 @@ import java.util.regex.Pattern;
 /**
  * Only a payload for another article, a missing or invalid {@code calculatedPrice}, or a body that isn't a JSON
  * object fails the parse. Every other field is optional: an unreadable value becomes {@code null} plus an entry
- * in {@link SparPrice#warnings()}, so a broken secondary field never costs the day's price.
+ * in {@link SparPriceDto#warnings()}, so a broken secondary field never costs the day's price.
  */
 @Component
 public class SparPriceParser {
@@ -41,7 +42,7 @@ public class SparPriceParser {
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
-    public SparPrice parse(String requestedArticleId, String body) {
+    public SparPriceDto parse(String requestedArticleId, String body) {
         Objects.requireNonNull(requestedArticleId, "requestedArticleId");
         JsonNode root = read(requestedArticleId, body);
 
@@ -71,7 +72,7 @@ public class SparPriceParser {
         String reason = reduced == null ? null
                 : warnings.optional("preisGesenktType", () -> text(reduced.get("preisGesenktType")));
 
-        return new SparPrice(
+        return new SparPriceDto(
                 payloadId,
                 price,
                 regularPrice,

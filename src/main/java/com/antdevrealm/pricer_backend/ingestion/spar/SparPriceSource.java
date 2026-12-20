@@ -1,6 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.spar;
 
 import com.antdevrealm.pricer_backend.ingestion.archive.RawPayloadArchive;
+import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -39,7 +40,7 @@ public class SparPriceSource {
         }
 
         archive(articleId, outletCode, articleId + ".json", response);
-        SparPrice price;
+        SparPriceDto price;
         try {
             price = parser.parse(articleId, body);
         } catch (SparPriceParseException e) {
