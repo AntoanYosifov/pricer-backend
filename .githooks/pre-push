@@ -1,0 +1,22 @@
+#!/bin/sh
+# Refuse a push that targets main, deletes a remote branch or rewrites pushed history.
+# Git calls this with one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
+
+set -eu
+
+is_zero() { [ -z "$(printf '%s' "$1" | tr -d 0)" ]; }
+
+while read -r _ local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "pre-push: main only changes through a pull request. Push a feature branch instead." >&2
+    exit 1
+  fi
+  if is_zero "$local_sha"; then
+    echo "pre-push: refusing to delete $remote_ref. GitHub deletes a branch itself when its pull request merges." >&2
+    exit 1
+  fi
+  if ! is_zero "$remote_sha" && ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "pre-push: $remote_ref has commits this push would drop. Fetch and merge them, never force." >&2
+    exit 1
+  fi
+done

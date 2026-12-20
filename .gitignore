@@ -48,3 +48,6 @@ docs/
 
 ### Raw source payloads — runtime archive, never committed ###
 var/
+
+### Scratch downloads ###
+tmp/
