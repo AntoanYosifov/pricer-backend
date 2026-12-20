@@ -139,8 +139,9 @@ class SparPriceIngestionServiceContractTest {
     }
 
     private SparPriceIngestionService runnerOver(SparPriceSource source, PriceObservationWriter w, Duration delay, int floor) {
-        return new SparPriceIngestionService(source, w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
-                transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(delay, floor), CLOCK);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(delay, floor), CLOCK),
+                w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                mock(HeartbeatClient.class), CLOCK);
     }
 
     private SparPriceSource sourceOver(SparPriceHttpClient http) {
@@ -684,9 +685,9 @@ class SparPriceIngestionServiceContractTest {
             clock.advance(Duration.ofHours(1));
             return new SparPriceResponse.NoPrice(inv.getArgument(0), 900);
         });
-        SparPriceIngestionService runner = new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo,
-                ingestionRunRepo, transactionManager, mock(HeartbeatClient.class),
-                new SparIngestionProperties(Duration.ZERO, 0), clock);
+        SparPriceIngestionService runner = new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), clock),
+                writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                mock(HeartbeatClient.class), clock);
 
         runner.run();
 

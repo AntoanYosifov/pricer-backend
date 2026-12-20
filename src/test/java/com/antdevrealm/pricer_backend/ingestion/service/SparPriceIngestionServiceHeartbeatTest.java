@@ -105,8 +105,9 @@ class SparPriceIngestionServiceHeartbeatTest {
     }
 
     private SparPriceIngestionService runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
-        return new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
-                transactionManager, heartbeat, new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, floor), CLOCK),
+                writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                heartbeat, CLOCK);
     }
 
     private SparPriceIngestionService runner() {
