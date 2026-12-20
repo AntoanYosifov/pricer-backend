@@ -1,5 +1,9 @@
 package com.antdevrealm.pricer_backend.ingestion.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.antdevrealm.pricer_backend.catalog.dto.ListingDto;
 import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
@@ -9,6 +13,10 @@ import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
 import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -18,11 +26,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -80,8 +91,58 @@ class SparPriceFetchServiceTest {
     }
 
     @Test
-    void goesOnAfterAnyOtherFailedRequest() throws InterruptedException {
-        SparPriceFetchException unavailable = failedRequest(503);
+    void namesTooManyRequestsAsTheReasonEvenWhenTheBudgetIsAlsoUsedUp() throws InterruptedException {
+        SparPriceFetchException tooManyRequests = failedRequest(429);
+        when(tooManyRequests.remainingRequests()).thenReturn(0);
+        when(source.fetch("a", OUTLET)).thenThrow(tooManyRequests);
+
+        assertThat(service(Duration.ZERO, 50).fetchAll(context("a", "b"), progress)).contains("429");
+        assertThat(progress.minRemaining).isZero();
+    }
+
+    @Test
+    void stampsEveryObservationWithTheTimeOfItsOwnAnswer() throws InterruptedException {
+        AtomicReference<Instant> now = new AtomicReference<>(FETCHED_AT);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> now.get());
+        when(source.fetch(anyString(), eq(OUTLET))).thenAnswer(call -> {
+            now.updateAndGet(time -> time.plusSeconds(5));
+            return priced("1.70", 90);
+        });
+
+        new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), clock)
+                .fetchAll(context("a", "b"), progress);
+
+        assertThat(progress.observations).extracting(PriceObservationDto::fetchedAt)
+                .containsExactly(FETCHED_AT.plusSeconds(5), FETCHED_AT.plusSeconds(10));
+    }
+
+    @Test
+    void logsWhichArticleWasSkippedAndWhy() throws InterruptedException {
+        when(source.fetch("broken", OUTLET)).thenThrow(new IllegalStateException("boom"));
+        Logger logger = (Logger) LoggerFactory.getLogger(SparPriceFetchService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+
+        try {
+            service(Duration.ZERO, 0).fetchAll(context("broken"), progress);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains("broken").contains("boom");
+        });
+    }
+
+    /** A timeout or a broken connection has no HTTP status. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = 503)
+    void goesOnAfterAnyOtherFailedRequest(Integer httpStatus) throws InterruptedException {
+        SparPriceFetchException unavailable = failedRequest(httpStatus);
         when(source.fetch("a", OUTLET)).thenThrow(unavailable);
         when(source.fetch("b", OUTLET)).thenReturn(priced("1.70", null));
 
@@ -135,7 +196,7 @@ class SparPriceFetchServiceTest {
         return new RunContext(UUID.randomUUID(), UUID.randomUUID(), OUTLET, listings, RUN_DAY);
     }
 
-    private static SparPriceFetchException failedRequest(int httpStatus) {
+    private static SparPriceFetchException failedRequest(Integer httpStatus) {
         SparPriceFetchException failure = mock(SparPriceFetchException.class);
         when(failure.httpStatus()).thenReturn(httpStatus);
         when(failure.remainingRequests()).thenReturn(null);
