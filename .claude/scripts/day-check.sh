@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Is the Spar price data of one day good? Usage: day-check.sh [YYYY-MM-DD], default today in Vienna.
-# Exit 0: a run succeeded that day and every listing has a price. 1: not good. 2: the database can't be read. 64: usage.
+# Exit 0: a run succeeded that day and every listing has a price. 1: not good. 2: no answer from the database. 64: usage.
 # A past day is compared with the listings of today, so a later seed change can show products as missing.
 set -euo pipefail
 
-day=${1:-$(TZ=Europe/Vienna date +%F)}
+day=${1-$(TZ=Europe/Vienna date +%F)}
 [[ $# -le 1 && $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "usage: day-check.sh [YYYY-MM-DD]" >&2; exit 64; }
 
 # db-read.sh prints a table, so every line of the answer carries a marker: @ for the report, ! for a problem.
@@ -39,7 +39,7 @@ WITH run AS (
 )
 SELECT text FROM line ORDER BY part, position"
 
-answer=$("$(dirname "${BASH_SOURCE[0]}")/db-read.sh" "$sql") || { echo "day-check.sh: can't read the database" >&2; exit 2; }
+answer=$("$(dirname "${BASH_SOURCE[0]}")/db-read.sh" "$sql") || { echo "day-check.sh: the query failed, see the error above" >&2; exit 2; }
 report=$(sed -nE 's/^ *[@!]//p' <<<"$answer" | sed -E 's/ +$//')
 [[ -n $report ]] || { echo "day-check.sh: the database gave no answer" >&2; exit 2; }
 
