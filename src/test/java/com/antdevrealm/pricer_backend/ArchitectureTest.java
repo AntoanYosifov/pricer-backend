@@ -26,8 +26,10 @@ import org.springframework.data.repository.Repository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.function.Predicate;
@@ -41,6 +43,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noCodeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArchitectureTest {
 
@@ -168,11 +171,10 @@ class ArchitectureTest {
     }
 
     @Test
-    void repositoryFieldsEndInRepo() {
-        fields().that().haveRawType(assignableTo(Repository.class))
-                .should().haveNameEndingWith("Repo")
-                .because("a reader must see that a call goes to the database. Fix: rename it, e.g. retailerRepo")
-                .check(PRODUCTION_CODE);
+    void variablesNameWhatTheyHold() throws IOException {
+        List<String> violations = VariableNameRule.violationsIn(Path.of("src/main/java"));
+        assertTrue(violations.isEmpty(), () -> "a variable used further down must say what it holds, e.g. an entity "
+                + "that reaches the database or a DTO. Fix, per line:\n" + String.join("\n", violations));
     }
 
     @Test
