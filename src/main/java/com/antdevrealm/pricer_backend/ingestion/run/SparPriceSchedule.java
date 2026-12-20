@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.run;
 
-import com.antdevrealm.pricer_backend.ingestion.service.SparPriceRunner;
+import com.antdevrealm.pricer_backend.ingestion.service.SparPriceIngestionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -13,9 +13,9 @@ public class SparPriceSchedule {
 
     static final String ZONE = "Europe/Vienna";
 
-    private final SparPriceRunner runner;
+    private final SparPriceIngestionService runner;
 
-    public SparPriceSchedule(SparPriceRunner runner) {
+    public SparPriceSchedule(SparPriceIngestionService runner) {
         this.runner = runner;
     }
 

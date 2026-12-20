@@ -1,6 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
 import com.antdevrealm.pricer_backend.IntegrationTest;
+import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -199,7 +200,7 @@ class PriceObservationWriterTest {
 
     @Test
     void anUnknownRetailerProductFailsTheWholeBatchWithAForeignKeyViolation() {
-        ObservedPrice unknown = new ObservedPrice(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
+        PriceObservationDto unknown = new PriceObservationDto(UUID.randomUUID(), outlet, DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -261,7 +262,7 @@ class PriceObservationWriterTest {
     void eachPromoFlagIsStoredInItsOwnColumn(int index) {
         Boolean[] flags = {false, false, false, false, false, false, false};
         flags[index] = true;
-        writer.write(List.of(new ObservedPrice(retailerProduct, outlet, DAY, FETCHED, run, null,
+        writer.write(List.of(new PriceObservationDto(retailerProduct, outlet, DAY, FETCHED, run, null,
                 new BigDecimal("1.99"), null, null, null, null, null,
                 flags[0], flags[1], flags[2], flags[3], null, null, flags[4], flags[5], flags[6])));
 
@@ -271,15 +272,15 @@ class PriceObservationWriterTest {
                 .containsExactly(flags);
     }
 
-    private ObservedPrice full(UUID outletId, LocalDate day) {
-        return new ObservedPrice(retailerProduct, outletId, day, FETCHED, run, DAY.minusDays(1),
+    private PriceObservationDto full(UUID outletId, LocalDate day) {
+        return new PriceObservationDto(retailerProduct, outletId, day, FETCHED, run, DAY.minusDays(1),
                 new BigDecimal("1.99"), new BigDecimal("2.49"), new BigDecimal("1.89"),
                 new BigDecimal("7.9600"), new BigDecimal("1.000"), "KG",
                 true, true, false, true, DAY.minusDays(10), "DAUERHAFT", false, false, false);
     }
 
-    private ObservedPrice sparse(UUID outletId, LocalDate day, Instant fetched, UUID runId, BigDecimal price) {
-        return new ObservedPrice(retailerProduct, outletId, day, fetched, runId, null,
+    private PriceObservationDto sparse(UUID outletId, LocalDate day, Instant fetched, UUID runId, BigDecimal price) {
+        return new PriceObservationDto(retailerProduct, outletId, day, fetched, runId, null,
                 price, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null);
     }

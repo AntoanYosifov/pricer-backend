@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.run;
 
-import com.antdevrealm.pricer_backend.ingestion.service.SparPriceRunner;
+import com.antdevrealm.pricer_backend.ingestion.service.SparPriceIngestionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.config.CronTask;
@@ -18,7 +18,7 @@ import static org.mockito.Mockito.mock;
 class SparPriceScheduleZoneContractTest {
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
-            .withBean(SparPriceRunner.class, () -> mock(SparPriceRunner.class))
+            .withBean(SparPriceIngestionService.class, () -> mock(SparPriceIngestionService.class))
             .withUserConfiguration(SparPriceSchedule.class)
             .withPropertyValues("pricer.ingestion.spar.enabled=true", "pricer.ingestion.spar.cron=0 30 6 * * *");
 

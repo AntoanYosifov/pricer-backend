@@ -1,5 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
+import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -65,7 +66,7 @@ public class PriceObservationWriter {
     }
 
     @Transactional
-    public int write(List<ObservedPrice> observations) {
+    public int write(List<PriceObservationDto> observations) {
         Objects.requireNonNull(observations, "observations");
         if (observations.isEmpty()) {
             return 0;
@@ -77,7 +78,7 @@ public class PriceObservationWriter {
         int written = 0;
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
-                ObservedPrice kept = observations.get(i);
+                PriceObservationDto kept = observations.get(i);
                 log.info("UNAVAILABLE for retailer product {} at outlet {} on {} not written: the day already has an OK row",
                         kept.retailerProductId(), kept.outletId(), kept.observedOn());
             }
@@ -86,7 +87,7 @@ public class PriceObservationWriter {
         return written;
     }
 
-    private static SqlParameterSource parameters(ObservedPrice o) {
+    private static SqlParameterSource parameters(PriceObservationDto o) {
         return new MapSqlParameterSource()
                 .addValue("retailerProductId", o.retailerProductId(), Types.OTHER)
                 .addValue("outletId", o.outletId(), Types.OTHER)

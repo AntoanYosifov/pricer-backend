@@ -2,7 +2,7 @@ package com.antdevrealm.pricer_backend.ingestion.run;
 
 import com.antdevrealm.pricer_backend.IntegrationTest;
 import com.antdevrealm.pricer_backend.ingestion.service.SparIngestionProperties;
-import com.antdevrealm.pricer_backend.ingestion.service.SparPriceRunner;
+import com.antdevrealm.pricer_backend.ingestion.service.SparPriceIngestionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -24,7 +24,7 @@ class SparIngestionWiringTest {
 
     @Test
     void theRunnerIsABeanEvenWhenTheScheduleIsOff() {
-        assertThat(context.getBeansOfType(SparPriceRunner.class)).hasSize(1);
+        assertThat(context.getBeansOfType(SparPriceIngestionService.class)).hasSize(1);
     }
 
     @Test

@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.repository;
 
-import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunEntity;
+import com.antdevrealm.pricer_backend.ingestion.entity.IngestionRunEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

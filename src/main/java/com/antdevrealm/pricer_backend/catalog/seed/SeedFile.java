@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.catalog.seed;
 
-import com.antdevrealm.pricer_backend.catalog.model.UnitType;
+import com.antdevrealm.pricer_backend.catalog.enums.UnitType;
 
 import java.util.List;
 import java.util.Map;

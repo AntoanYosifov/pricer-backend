@@ -1,5 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.spar;
 
+import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -41,7 +43,7 @@ class SparPriceParserTest {
 
     private final SparPriceParser parser = new SparPriceParser();
 
-    private SparPrice parse(String body) {
+    private SparPriceDto parse(String body) {
         return parser.parse(ID, body);
     }
 
@@ -68,7 +70,7 @@ class SparPriceParserTest {
 
     @Test
     void comparisonPriceIsRoundedFromTheExactDecimalNeverThroughADouble() {
-        SparPrice p = parse(body(cmp("6.3656499999999999", "1")));
+        SparPriceDto p = parse(body(cmp("6.3656499999999999", "1")));
 
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.3656"));
     }
@@ -82,24 +84,24 @@ class SparPriceParserTest {
     @Test
     void hugeExponentInComparisonPriceIsDroppedWithoutExpandingIt() {
         assertTimeoutPreemptively(Duration.ofMillis(500),
-                () -> assertDropped(body(cmp("1E10000000", "1")), "comparisonPrice", SparPrice::sourceUnitPrice));
+                () -> assertDropped(body(cmp("1E10000000", "1")), "comparisonPrice", SparPriceDto::sourceUnitPrice));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"+10000-01-01", "-0001-01-01", "+2026-11-14", "２０２６-11-14"})
     void forDateWithASignedOrNonAsciiYearIsDropped(String forDate) {
         assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""), "forDate",
-                SparPrice::sourcePriceDate);
+                SparPriceDto::sourcePriceDate);
     }
 
     @Test
     void comparisonPriceSentAsAStringIsDroppedNeverARawException() {
-        assertDropped(body(cmp("\"1E999999999\"", "1")), "comparisonPrice", SparPrice::sourceUnitPrice);
+        assertDropped(body(cmp("\"1E999999999\"", "1")), "comparisonPrice", SparPriceDto::sourceUnitPrice);
     }
 
     @Test
     void droppedStattPriceLeavesRegularPriceNullNotTheShelfPrice() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.19,\"stattPrice\":\"1,59\""));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.19,\"stattPrice\":\"1,59\""));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.19"));
         assertThat(p.regularPrice()).isNull();
@@ -107,7 +109,7 @@ class SparPriceParserTest {
 
     @Test
     void everyBrokenSecondaryFieldIsReportedSeparately() {
-        SparPrice p = parse("""
+        SparPriceDto p = parse("""
                 {"articleId":"1407969","calculatedPrice":1.59,"stattPrice":"x","omnibusPrice":-1,
                  "forDate":"14.11.2026","comparisonPrice":"x",
                  "aktionsKennzeichen":{"inAngebot":5,"immerBillig":true}}""");
@@ -118,8 +120,8 @@ class SparPriceParserTest {
                 .containsExactlyInAnyOrder("stattPrice", "omnibusPrice", "forDate", "comparisonPrice", "inAngebot");
     }
 
-    private SparPrice assertDropped(String body, String field, Function<SparPrice, Object> droppedValue) {
-        SparPrice p = parse(body);
+    private SparPriceDto assertDropped(String body, String field, Function<SparPriceDto, Object> droppedValue) {
+        SparPriceDto p = parse(body);
         assertThat(p.price()).isNotNull();
         assertThat(droppedValue.apply(p)).isNull();
         assertThat(p.warnings()).singleElement().asString().startsWith(field + " ");
@@ -128,12 +130,12 @@ class SparPriceParserTest {
 
     @Test
     void negativeStattPriceIsDroppedAndThePriceKept() {
-        assertDropped(body("\"calculatedPrice\":1.19,\"stattPrice\":-1.59"), "stattPrice", SparPrice::regularPrice);
+        assertDropped(body("\"calculatedPrice\":1.19,\"stattPrice\":-1.59"), "stattPrice", SparPriceDto::regularPrice);
     }
 
     @Test
     void negativeOmnibusPriceIsDroppedAndThePriceKept() {
-        assertDropped(body("\"calculatedPrice\":1.19,\"omnibusPrice\":-1.49"), "omnibusPrice", SparPrice::omnibusPrice);
+        assertDropped(body("\"calculatedPrice\":1.19,\"omnibusPrice\":-1.49"), "omnibusPrice", SparPriceDto::omnibusPrice);
     }
 
     @Test
@@ -143,14 +145,14 @@ class SparPriceParserTest {
 
     @Test
     void priceWrittenWithTrailingZeroDecimalsIsAcceptedAtScaleTwo() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.500"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.500"));
         assertThat(p.price()).isEqualTo(new BigDecimal("1.50"));
         assertThat(p.price().scale()).isEqualTo(2);
     }
 
     @Test
     void reducedWithoutTypeKeepsReasonNull() {
-        SparPrice p = parse(promo("\"preisGesenkt\":{\"isPreisGesenkt\":true}"));
+        SparPriceDto p = parse(promo("\"preisGesenkt\":{\"isPreisGesenkt\":true}"));
         assertThat(p.priceReduced()).isTrue();
         assertThat(p.priceReductionReason()).isNull();
     }
@@ -164,7 +166,7 @@ class SparPriceParserTest {
 
     @Test
     void bodyWithComparisonPriceMapsPriceAndSourceUnitPriceWithPinnedScales() {
-        SparPrice p = parse("""
+        SparPriceDto p = parse("""
                 {"articleId":"1407969","calculatedPrice":1.59,"forDate":"2026-11-14",
                  "comparisonPrice":{"price":6.36,"quantity":1,"unit":"KG"}}""");
 
@@ -183,7 +185,7 @@ class SparPriceParserTest {
 
     @Test
     void promoWithoutComparisonPriceStillProducesRecord() {
-        SparPrice p = parser.parse("1000001", """
+        SparPriceDto p = parser.parse("1000001", """
                 {"articleId":"1000001","calculatedPrice":1.19,"stattPrice":1.59,"omnibusPrice":1.49,
                  "forDate":"2026-11-14",
                  "aktionsKennzeichen":{"inAngebot":true,"hasAktionsPrice":true}}""");
@@ -202,7 +204,7 @@ class SparPriceParserTest {
 
     @Test
     void bodyWithLitreComparisonPriceMapsPriceAndUnit() {
-        SparPrice p = parser.parse("1234567", """
+        SparPriceDto p = parser.parse("1234567", """
                 {"articleId":"1234567","calculatedPrice":0.42,
                  "comparisonPrice":{"price":0.28,"quantity":1,"unit":"L"}}""");
 
@@ -216,19 +218,19 @@ class SparPriceParserTest {
 
     @Test
     void regularPriceFallsBackToCalculatedPriceWhenStattPriceAbsent() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("1.59"));
     }
 
     @Test
     void regularPriceFallsBackToCalculatedPriceWhenStattPriceIsNull() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"stattPrice\":null"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"stattPrice\":null"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("1.59"));
     }
 
     @Test
     void regularPriceUsesStattPriceWhenPresent() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.19,\"stattPrice\":1.59"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.19,\"stattPrice\":1.59"));
         assertThat(p.price()).isEqualTo(new BigDecimal("1.19"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("1.59"));
     }
@@ -244,7 +246,7 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"1.7", "2", "1.70", "0.5", "12.3", "100"})
     void moneyIsPinnedToScaleTwoForCalculatedStattAndOmnibus(String raw) {
-        SparPrice p = parse(body("\"calculatedPrice\":" + raw + ",\"stattPrice\":" + raw
+        SparPriceDto p = parse(body("\"calculatedPrice\":" + raw + ",\"stattPrice\":" + raw
                 + ",\"omnibusPrice\":" + raw));
 
         BigDecimal expected = new BigDecimal(raw).setScale(2);
@@ -258,7 +260,7 @@ class SparPriceParserTest {
 
     @Test
     void fallbackRegularPriceAlsoHasScaleTwo() {
-        SparPrice p = parse(body("\"calculatedPrice\":2"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":2"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("2.00"));
         assertThat(p.regularPrice().scale()).isEqualTo(2);
     }
@@ -271,17 +273,17 @@ class SparPriceParserTest {
 
     @Test
     void stattPriceWithMoreThanTwoDecimalsIsDroppedAndThePriceKept() {
-        assertDropped(body("\"calculatedPrice\":1.19,\"stattPrice\":1.599"), "stattPrice", SparPrice::regularPrice);
+        assertDropped(body("\"calculatedPrice\":1.19,\"stattPrice\":1.599"), "stattPrice", SparPriceDto::regularPrice);
     }
 
     @Test
     void omnibusPriceWithMoreThanTwoDecimalsIsDroppedAndThePriceKept() {
-        assertDropped(body("\"calculatedPrice\":1.19,\"omnibusPrice\":1.495"), "omnibusPrice", SparPrice::omnibusPrice);
+        assertDropped(body("\"calculatedPrice\":1.19,\"omnibusPrice\":1.495"), "omnibusPrice", SparPriceDto::omnibusPrice);
     }
 
     @Test
     void sourceUnitPriceIsRoundedHalfUpToScaleFour() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,"
                 + "\"comparisonPrice\":{\"price\":6.36565,\"quantity\":1,\"unit\":\"KG\"}"));
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.3657"));
         assertThat(p.sourceUnitPrice().scale()).isEqualTo(4);
@@ -289,14 +291,14 @@ class SparPriceParserTest {
 
     @Test
     void sourceUnitPriceRoundsDownBelowTheHalf() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,"
                 + "\"comparisonPrice\":{\"price\":6.36554,\"quantity\":1,\"unit\":\"KG\"}"));
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.3655"));
     }
 
     @Test
     void sourceUnitQuantityIsRoundedHalfUpToScaleThree() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,"
                 + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":0.2505,\"unit\":\"KG\"}"));
         assertThat(p.sourceUnitQuantity()).isEqualTo(new BigDecimal("0.251"));
         assertThat(p.sourceUnitQuantity().scale()).isEqualTo(3);
@@ -304,7 +306,7 @@ class SparPriceParserTest {
 
     @Test
     void sourceUnitFieldsWithFewDecimalsAreStillPaddedToTheColumnScales() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,"
                 + "\"comparisonPrice\":{\"price\":6,\"quantity\":0.25,\"unit\":\"KG\"}"));
         assertThat(p.sourceUnitPrice().scale()).isEqualTo(4);
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.0000"));
@@ -315,21 +317,21 @@ class SparPriceParserTest {
     // Postgres cannot store U+0000 in text: one such value would fail the whole write batch.
     @Test
     void nulCharacterInTheComparisonUnitDropsTheComparisonPriceAndKeepsThePrice() {
-        SparPrice p = assertDropped(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = assertDropped(body("\"calculatedPrice\":1.59,"
                         + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":1,\"unit\":\"K\\u0000g\"}"),
-                "comparisonPrice", SparPrice::sourceUnit);
+                "comparisonPrice", SparPriceDto::sourceUnit);
         assertThat(p.sourceUnitPrice()).isNull();
     }
 
     @Test
     void nulCharacterInThePriceReductionReasonIsDroppedAndThePriceKept() {
         assertDropped(promo("\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktType\":\"MW\\u0000ST\"}"),
-                "preisGesenktType", SparPrice::priceReductionReason);
+                "preisGesenktType", SparPriceDto::priceReductionReason);
     }
 
     @Test
     void sourceUnitIsPassedThroughUnchanged() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,"
                 + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":1,\"unit\":\"Kg \"}"));
         assertThat(p.sourceUnit()).isEqualTo("Kg ");
     }
@@ -338,7 +340,7 @@ class SparPriceParserTest {
 
     @Test
     void absentComparisonPriceYieldsThreeNullsAndARecord() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59"));
         assertThat(p).isNotNull();
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isNull();
@@ -348,7 +350,7 @@ class SparPriceParserTest {
 
     @Test
     void explicitNullComparisonPriceIsTreatedLikeAbsent() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":null"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":null"));
         assertThat(p).isNotNull();
         assertThat(p.sourceUnitPrice()).isNull();
         assertThat(p.sourceUnitQuantity()).isNull();
@@ -359,13 +361,13 @@ class SparPriceParserTest {
 
     @Test
     void forDateMapsToSourcePriceDate() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"forDate\":\"2026-02-28\""));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"forDate\":\"2026-02-28\""));
         assertThat(p.sourcePriceDate()).isEqualTo(LocalDate.of(2026, 2, 28));
     }
 
     @Test
     void absentForDateYieldsNullSourcePriceDate() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59"));
         assertThat(p.sourcePriceDate()).isNull();
     }
 
@@ -373,14 +375,14 @@ class SparPriceParserTest {
     @ValueSource(strings = {"2026-13-45", "14.11.2026", "not-a-date", "2026-02-30"})
     void malformedForDateIsDroppedAndThePriceKept(String forDate) {
         assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""), "forDate",
-                SparPrice::sourcePriceDate);
+                SparPriceDto::sourcePriceDate);
     }
 
     // ---------------------------------------------------------------- promo flags
 
     @Test
     void eachPromoFlagMapsToItsOwnField() {
-        SparPrice p = parse(promo("""
+        SparPriceDto p = parse(promo("""
                 "inAngebot":true,"hasAktionsPrice":false,"immerBillig":true,
                 "mengenRabatt":false,"prozentRabatt":true,"hasAppVoucher":false,
                 "preisGesenkt":{"isPreisGesenkt":true,"preisGesenktAb":"2026-07-01","preisGesenktType":"KA"}"""));
@@ -398,7 +400,7 @@ class SparPriceParserTest {
 
     @Test
     void promoFlagMappingSurvivesTheInvertedPattern() {
-        SparPrice p = parse(promo("""
+        SparPriceDto p = parse(promo("""
                 "inAngebot":false,"hasAktionsPrice":true,"immerBillig":false,
                 "mengenRabatt":true,"prozentRabatt":false,"hasAppVoucher":true,
                 "preisGesenkt":{"isPreisGesenkt":false}"""));
@@ -414,7 +416,7 @@ class SparPriceParserTest {
 
     @Test
     void priceReductionReasonIsNullWhenNotReducedEvenIfPayloadSaysKA() {
-        SparPrice p = parse(promo("""
+        SparPriceDto p = parse(promo("""
                 "preisGesenkt":{"isPreisGesenkt":false,"preisGesenktType":"KA"}"""));
 
         assertThat(p.priceReduced()).isFalse();
@@ -423,7 +425,7 @@ class SparPriceParserTest {
 
     @Test
     void priceReductionReasonIsKeptRawWhenReduced() {
-        SparPrice p = parse(promo("""
+        SparPriceDto p = parse(promo("""
                 "preisGesenkt":{"isPreisGesenkt":true,"preisGesenktAb":"2026-07-01","preisGesenktType":"MWST"}"""));
 
         assertThat(p.priceReductionReason()).isEqualTo("MWST");
@@ -431,7 +433,7 @@ class SparPriceParserTest {
 
     @Test
     void absentAktionsKennzeichenLeavesEveryFlagNullNeverFalse() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59"));
 
         assertThat(p.onPromotion()).isNull();
         assertThat(p.hasPromotionPrice()).isNull();
@@ -446,7 +448,7 @@ class SparPriceParserTest {
 
     @Test
     void emptyAktionsKennzeichenLeavesEveryFlagNullNeverFalse() {
-        SparPrice p = parse(promo(""));
+        SparPriceDto p = parse(promo(""));
 
         assertThat(p.onPromotion()).isNull();
         assertThat(p.hasPromotionPrice()).isNull();
@@ -459,7 +461,7 @@ class SparPriceParserTest {
 
     @Test
     void aFlagTheSourceDoesNotSendStaysNullWhileSentOnesAreKept() {
-        SparPrice p = parse(promo("\"inAngebot\":true"));
+        SparPriceDto p = parse(promo("\"inAngebot\":true"));
 
         assertThat(p.onPromotion()).isTrue();
         assertThat(p.hasPromotionPrice()).isNull();
@@ -472,7 +474,7 @@ class SparPriceParserTest {
 
     @Test
     void explicitNullFlagStaysNull() {
-        SparPrice p = parse(promo("\"inAngebot\":null,\"immerBillig\":null"));
+        SparPriceDto p = parse(promo("\"inAngebot\":null,\"immerBillig\":null"));
 
         assertThat(p.onPromotion()).isNull();
         assertThat(p.everydayLowPrice()).isNull();
@@ -482,7 +484,7 @@ class SparPriceParserTest {
 
     @Test
     void unknownPropertiesAtEveryLevelAreIgnored() {
-        SparPrice p = parse("""
+        SparPriceDto p = parse("""
                 {"articleId":"1407969","calculatedPrice":1.59,"brandNewField":{"x":[1,2,3]},
                  "comparisonPrice":{"price":6.36,"quantity":1,"unit":"KG","extra":"?"},
                  "aktionsKennzeichen":{"inAngebot":true,"neuesFlag":true,
@@ -613,13 +615,13 @@ class SparPriceParserTest {
 
     @Test
     void numericPayloadArticleIdMatchingTheRequestedOneIsAccepted() {
-        SparPrice p = parse("{\"articleId\":1407969,\"calculatedPrice\":1.59}");
+        SparPriceDto p = parse("{\"articleId\":1407969,\"calculatedPrice\":1.59}");
         assertThat(p.articleId()).isEqualTo(ID);
     }
 
     @Test
     void thirteenDigitArticleIdRoundTripsAsTheOpaqueString() {
-        SparPrice p = parser.parse("2020001016297", "{\"articleId\":\"2020001016297\",\"calculatedPrice\":1.59}");
+        SparPriceDto p = parser.parse("2020001016297", "{\"articleId\":\"2020001016297\",\"calculatedPrice\":1.59}");
         assertThat(p.articleId()).isEqualTo("2020001016297");
     }
 
@@ -655,7 +657,7 @@ class SparPriceParserTest {
 
     @Test
     void realButterFixtureMapsPriceAndComparisonPrice() {
-        SparPrice p = parser.parse("2020001016297", fixture("price-butter-2020001016297.json"));
+        SparPriceDto p = parser.parse("2020001016297", fixture("price-butter-2020001016297.json"));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("1.59"));
@@ -672,7 +674,7 @@ class SparPriceParserTest {
 
     @Test
     void realBananaPromoFixtureMapsStattAndOmnibusWithoutComparisonPrice() {
-        SparPrice p = parser.parse("6942526", fixture("price-bananas-promo-6942526.json"));
+        SparPriceDto p = parser.parse("6942526", fixture("price-bananas-promo-6942526.json"));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.49"));
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("1.59"));
@@ -687,7 +689,7 @@ class SparPriceParserTest {
 
     @Test
     void realWaterFixtureKeepsShelfPriceWithoutDeposit() {
-        SparPrice p = parser.parse("2020005350939", fixture("price-water-2020005350939.json"));
+        SparPriceDto p = parser.parse("2020005350939", fixture("price-water-2020005350939.json"));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("0.42"));
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("0.2800"));
@@ -703,16 +705,16 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "0.00"})
     void zeroStattOrOmnibusPriceIsDroppedAndThePriceKept(String raw) {
-        assertDropped(body("\"calculatedPrice\":1.49,\"stattPrice\":" + raw), "stattPrice", SparPrice::regularPrice);
-        assertDropped(body("\"calculatedPrice\":1.49,\"omnibusPrice\":" + raw), "omnibusPrice", SparPrice::omnibusPrice);
+        assertDropped(body("\"calculatedPrice\":1.49,\"stattPrice\":" + raw), "stattPrice", SparPriceDto::regularPrice);
+        assertDropped(body("\"calculatedPrice\":1.49,\"omnibusPrice\":" + raw), "omnibusPrice", SparPriceDto::omnibusPrice);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"123456789.12", "100000000", "1E400"})
     void moneyBeyondNumericTenTwoFailsForThePriceAndIsDroppedElsewhere(String raw) {
         assertTypedFailure(body("\"calculatedPrice\":" + raw));
-        assertDropped(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw), "stattPrice", SparPrice::regularPrice);
-        assertDropped(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw), "omnibusPrice", SparPrice::omnibusPrice);
+        assertDropped(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw), "stattPrice", SparPriceDto::regularPrice);
+        assertDropped(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw), "omnibusPrice", SparPriceDto::omnibusPrice);
     }
 
     @ParameterizedTest
@@ -726,7 +728,7 @@ class SparPriceParserTest {
             "{\"price\":6.36,\"quantity\":12345678.9,\"unit\":\"kg\"}"
     })
     void brokenComparisonPriceIsDroppedAndThePriceIsKept(String comparison) {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":" + comparison));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":" + comparison));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isNull();
@@ -764,7 +766,7 @@ class SparPriceParserTest {
 
     @Test
     void sourceUnitPriceThatRoundsUpPastNumeric124IsDroppedAndThePriceKept() {
-        SparPrice p = parse(body(cmp("99999999.99995", "1")));
+        SparPriceDto p = parse(body(cmp("99999999.99995", "1")));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isNull();
@@ -774,7 +776,7 @@ class SparPriceParserTest {
 
     @Test
     void sourceUnitQuantityThatRoundsUpPastNumeric103IsDroppedAndThePriceKept() {
-        SparPrice p = parse(body(cmp("6.36", "9999999.9995")));
+        SparPriceDto p = parse(body(cmp("6.36", "9999999.9995")));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isNull();
@@ -784,7 +786,7 @@ class SparPriceParserTest {
 
     @Test
     void largestSourceUnitValuesThatFitTheColumnsAreKept() {
-        SparPrice p = parse(body(cmp("99999999.9999", "9999999.999")));
+        SparPriceDto p = parse(body(cmp("99999999.9999", "9999999.999")));
 
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("99999999.9999"));
         assertThat(p.sourceUnitPrice().scale()).isEqualTo(4);
@@ -795,14 +797,14 @@ class SparPriceParserTest {
 
     @Test
     void sourceUnitPriceBelowTheOverflowRoundingBoundaryIsKept() {
-        SparPrice p = parse(body(cmp("99999999.99994", "1")));
+        SparPriceDto p = parse(body(cmp("99999999.99994", "1")));
 
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("99999999.9999"));
     }
 
     @Test
     void partialComparisonPriceWithOnlyThePricePassesThroughAsIs() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":{\"price\":6.36}"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":{\"price\":6.36}"));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("6.3600"));
@@ -812,7 +814,7 @@ class SparPriceParserTest {
 
     @Test
     void emptyComparisonPriceObjectKeepsThePriceAndNeverFails() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":{}"));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"comparisonPrice\":{}"));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isNull();
@@ -822,7 +824,7 @@ class SparPriceParserTest {
 
     @Test
     void negativeComparisonPricePassesThroughAsIsAtColumnScale() {
-        SparPrice p = parse(body(cmp("-6.36", "1")));
+        SparPriceDto p = parse(body(cmp("-6.36", "1")));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.sourceUnitPrice()).isEqualTo(new BigDecimal("-6.3600"));
@@ -830,7 +832,7 @@ class SparPriceParserTest {
 
     @Test
     void sourceUnitKeepsNonAsciiTextUnchanged() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,"
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,"
                 + "\"comparisonPrice\":{\"price\":6.36,\"quantity\":1,\"unit\":\"Stück\"}"));
 
         assertThat(p.sourceUnit()).isEqualTo("Stück");
@@ -841,7 +843,7 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"159E-2", "1.59E0", "0.159E1", "1590E-3"})
     void scientificNotationThatEqualsTwoDecimalsIsAcceptedAtScaleTwo(String raw) {
-        SparPrice p = parse(body("\"calculatedPrice\":" + raw));
+        SparPriceDto p = parse(body("\"calculatedPrice\":" + raw));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
         assertThat(p.price().scale()).isEqualTo(2);
@@ -850,7 +852,7 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"19.99", "0.29", "0.07", "4.35", "1.15", "8.2", "0.57"})
     void moneyIsParsedExactlyWithNoBinaryFloatNoise(String raw) {
-        SparPrice p = parse(body("\"calculatedPrice\":" + raw));
+        SparPriceDto p = parse(body("\"calculatedPrice\":" + raw));
 
         assertThat(p.price()).isEqualTo(new BigDecimal(raw).setScale(2));
     }
@@ -868,7 +870,7 @@ class SparPriceParserTest {
 
     @Test
     void duplicateCalculatedPriceKeyTakesTheLastValue() {
-        SparPrice p = parse("{\"articleId\":\"1407969\",\"calculatedPrice\":9.99,\"calculatedPrice\":1.59}");
+        SparPriceDto p = parse("{\"articleId\":\"1407969\",\"calculatedPrice\":9.99,\"calculatedPrice\":1.59}");
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
     }
@@ -886,16 +888,16 @@ class SparPriceParserTest {
     @ValueSource(strings = {"1E999999999", "1E-999999999"})
     void extremeExponentInStattOrOmnibusPriceIsDroppedFast(String raw) {
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            assertDropped(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw), "stattPrice", SparPrice::regularPrice);
+            assertDropped(body("\"calculatedPrice\":1.59,\"stattPrice\":" + raw), "stattPrice", SparPriceDto::regularPrice);
             assertDropped(body("\"calculatedPrice\":1.59,\"omnibusPrice\":" + raw), "omnibusPrice",
-                    SparPrice::omnibusPrice);
+                    SparPriceDto::omnibusPrice);
         });
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"1E999999999", "1E-999999999"})
     void extremeExponentInComparisonPriceNeverCostsThePriceAndNeverHangs(String raw) {
-        SparPrice p = assertTimeoutPreemptively(Duration.ofSeconds(10),
+        SparPriceDto p = assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> parse(body(cmp(raw, raw))));
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
@@ -943,7 +945,7 @@ class SparPriceParserTest {
 
     @Test
     void prettyPrintedBodyWithSurroundingWhitespaceParses() {
-        SparPrice p = parse("\n\t  {\n  \"articleId\" : \"1407969\" ,\n  \"calculatedPrice\" : 1.59\n}\n\n");
+        SparPriceDto p = parse("\n\t  {\n  \"articleId\" : \"1407969\" ,\n  \"calculatedPrice\" : 1.59\n}\n\n");
 
         assertThat(p.price()).isEqualTo(new BigDecimal("1.59"));
     }
@@ -998,12 +1000,12 @@ class SparPriceParserTest {
     @ValueSource(strings = {"2025-02-29", "2026-04-31", "2026-00-10", "2026-11-00", "2026-1-5", "", " "})
     void impossibleOrSloppyForDateIsDropped(String forDate) {
         assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":\"" + forDate + "\""), "forDate",
-                SparPrice::sourcePriceDate);
+                SparPriceDto::sourcePriceDate);
     }
 
     @Test
     void leapDayForDateIsAccepted() {
-        SparPrice p = parse(body("\"calculatedPrice\":1.59,\"forDate\":\"2028-02-29\""));
+        SparPriceDto p = parse(body("\"calculatedPrice\":1.59,\"forDate\":\"2028-02-29\""));
 
         assertThat(p.sourcePriceDate()).isEqualTo(LocalDate.of(2028, 2, 29));
     }
@@ -1015,14 +1017,14 @@ class SparPriceParserTest {
 
     @Test
     void numericForDateIsDroppedNeverAnInventedDate() {
-        assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":20261114"), "forDate", SparPrice::sourcePriceDate);
+        assertDropped(body("\"calculatedPrice\":1.59,\"forDate\":20261114"), "forDate", SparPriceDto::sourcePriceDate);
     }
 
     // promo flags
 
     @Test
     void nullPreisGesenktLeavesTheThreeReducedFieldsNull() {
-        SparPrice p = parse(promo("\"inAngebot\":true,\"preisGesenkt\":null"));
+        SparPriceDto p = parse(promo("\"inAngebot\":true,\"preisGesenkt\":null"));
 
         assertThat(p.onPromotion()).isTrue();
         assertThat(p.priceReduced()).isNull();
@@ -1032,7 +1034,7 @@ class SparPriceParserTest {
 
     @Test
     void emptyPreisGesenktObjectLeavesThePriceReducedFlagNullNotFalse() {
-        SparPrice p = parse(promo("\"preisGesenkt\":{}"));
+        SparPriceDto p = parse(promo("\"preisGesenkt\":{}"));
 
         assertThat(p.priceReduced()).isNull();
         assertThat(p.priceReductionReason()).isNull();
@@ -1040,7 +1042,7 @@ class SparPriceParserTest {
 
     @Test
     void reasonStaysNullWhenReducedFlagIsAbsentEvenIfThePayloadSaysKA() {
-        SparPrice p = parse(promo("\"preisGesenkt\":{\"preisGesenktType\":\"KA\"}"));
+        SparPriceDto p = parse(promo("\"preisGesenkt\":{\"preisGesenktType\":\"KA\"}"));
 
         assertThat(p.priceReduced()).isNull();
         assertThat(p.priceReductionReason()).isNull();
@@ -1048,7 +1050,7 @@ class SparPriceParserTest {
 
     @Test
     void reasonStaysNullWhenReducedFlagIsExplicitNullEvenIfThePayloadSaysKA() {
-        SparPrice p = parse(promo("\"preisGesenkt\":{\"isPreisGesenkt\":null,\"preisGesenktType\":\"KA\"}"));
+        SparPriceDto p = parse(promo("\"preisGesenkt\":{\"isPreisGesenkt\":null,\"preisGesenktType\":\"KA\"}"));
 
         assertThat(p.priceReduced()).isNull();
         assertThat(p.priceReductionReason()).isNull();
@@ -1056,7 +1058,7 @@ class SparPriceParserTest {
 
     @Test
     void priceReducedSinceIsStoredRawEvenWhenNotReduced() {
-        SparPrice p = parse(promo(
+        SparPriceDto p = parse(promo(
                 "\"preisGesenkt\":{\"isPreisGesenkt\":false,\"preisGesenktAb\":\"2026-07-01\",\"preisGesenktType\":\"KA\"}"));
 
         assertThat(p.priceReduced()).isFalse();
@@ -1066,7 +1068,7 @@ class SparPriceParserTest {
 
     @Test
     void reductionReasonIsKeptVerbatimIncludingUnknownCodes() {
-        SparPrice p = parse(promo(
+        SparPriceDto p = parse(promo(
                 "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktType\":\"neu-Code 7\"}"));
 
         assertThat(p.priceReductionReason()).isEqualTo("neu-Code 7");
@@ -1075,16 +1077,16 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"\"yes\"", "\"\"", "5", "[]", "{}", "[true]"})
     void aGarbageFlagValueIsDroppedNeverFalse(String raw) {
-        SparPrice p = assertDropped(promo("\"immerBillig\":true,\"inAngebot\":" + raw), "inAngebot",
-                SparPrice::onPromotion);
+        SparPriceDto p = assertDropped(promo("\"immerBillig\":true,\"inAngebot\":" + raw), "inAngebot",
+                SparPriceDto::onPromotion);
         assertThat(p.everydayLowPrice()).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"x\"", "5", "true", "[]", "[{\"inAngebot\":true}]"})
     void aktionsKennzeichenOfTheWrongShapeDropsEveryFlag(String raw) {
-        SparPrice p = assertDropped(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw),
-                "aktionsKennzeichen", SparPrice::onPromotion);
+        SparPriceDto p = assertDropped(body("\"calculatedPrice\":1.59,\"aktionsKennzeichen\":" + raw),
+                "aktionsKennzeichen", SparPriceDto::onPromotion);
         assertThat(p.hasPromotionPrice()).isNull();
         assertThat(p.everydayLowPrice()).isNull();
         assertThat(p.multibuyDiscount()).isNull();
@@ -1096,8 +1098,8 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"\"x\"", "5", "true", "[]"})
     void preisGesenktOfTheWrongShapeDropsOnlyTheReductionFields(String raw) {
-        SparPrice p = assertDropped(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw), "preisGesenkt",
-                SparPrice::priceReduced);
+        SparPriceDto p = assertDropped(promo("\"inAngebot\":true,\"preisGesenkt\":" + raw), "preisGesenkt",
+                SparPriceDto::priceReduced);
         assertThat(p.priceReducedSince()).isNull();
         assertThat(p.priceReductionReason()).isNull();
         assertThat(p.onPromotion()).isTrue();
@@ -1106,9 +1108,9 @@ class SparPriceParserTest {
     @ParameterizedTest
     @ValueSource(strings = {"\"garbage\"", "\"2026-13-01\"", "\"01.07.2026\"", "20260701"})
     void aMalformedPriceReducedSinceIsDroppedAndTheFlagKept(String raw) {
-        SparPrice p = assertDropped(promo(
+        SparPriceDto p = assertDropped(promo(
                 "\"preisGesenkt\":{\"isPreisGesenkt\":true,\"preisGesenktAb\":" + raw + "}"), "preisGesenktAb",
-                SparPrice::priceReducedSince);
+                SparPriceDto::priceReducedSince);
         assertThat(p.priceReduced()).isTrue();
     }
 
@@ -1116,7 +1118,7 @@ class SparPriceParserTest {
 
     @Test
     void realBananaPromoFixtureMapsAllNineFlagsWithNullReasonDespiteKaInPayload() {
-        SparPrice p = parser.parse("6942526", fixture("price-bananas-promo-6942526.json"));
+        SparPriceDto p = parser.parse("6942526", fixture("price-bananas-promo-6942526.json"));
 
         assertThat(p.onPromotion()).isTrue();
         assertThat(p.hasPromotionPrice()).isTrue();
@@ -1135,7 +1137,7 @@ class SparPriceParserTest {
 
     @Test
     void realWaterFixtureMapsDateFlagsAndOmnibus() {
-        SparPrice p = parser.parse("2020005350939", fixture("price-water-2020005350939.json"));
+        SparPriceDto p = parser.parse("2020005350939", fixture("price-water-2020005350939.json"));
 
         assertThat(p.articleId()).isEqualTo("2020005350939");
         assertThat(p.regularPrice()).isEqualTo(new BigDecimal("0.42"));
@@ -1159,15 +1161,15 @@ class SparPriceParserTest {
 
     @Test
     void oneParserInstanceGivesIdenticalResultsUnderConcurrentUse() throws Exception {
-        SparPrice expected = parse(VALID);
+        SparPriceDto expected = parse(VALID);
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
-            List<Future<SparPrice>> futures = new ArrayList<>();
+            List<Future<SparPriceDto>> futures = new ArrayList<>();
             for (int i = 0; i < 400; i++) {
-                Callable<SparPrice> task = () -> parse(VALID);
+                Callable<SparPriceDto> task = () -> parse(VALID);
                 futures.add(pool.submit(task));
             }
-            for (Future<SparPrice> f : futures) {
+            for (Future<SparPriceDto> f : futures) {
                 assertThat(f.get()).isEqualTo(expected);
             }
         } finally {
