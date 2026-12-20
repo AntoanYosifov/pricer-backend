@@ -46,6 +46,8 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// Each process starts its own Postgres container; capped so a large machine doesn't start a dozen.
+	maxParallelForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
 	// Deployment switches from the developer's shell must not turn on live ingestion or pings inside the tests.
 	['PRICER_SPAR_INGESTION_ENABLED', 'PRICER_SPAR_INGESTION_CRON', 'SPAR_PRICE_URL', 'SPAR_PRODUCT_URL',
 	 'PRICER_HEARTBEAT_URL']
