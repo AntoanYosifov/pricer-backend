@@ -13,49 +13,51 @@ import java.util.List;
 @Component
 public class SparPriceSource {
 
-    private final SparPriceHttpClient httpClient;
-    private final RawPayloadArchive archive;
-    private final SparPriceParser parser;
+    private final SparPriceHttpClient sparPriceHttpClient;
+    private final RawPayloadArchive rawPayloadArchive;
+    private final SparPriceParser sparPriceParser;
     private final Clock clock;
 
-    public SparPriceSource(SparPriceHttpClient httpClient, RawPayloadArchive archive, SparPriceParser parser,
-                           Clock clock) {
-        this.httpClient = httpClient;
-        this.archive = archive;
-        this.parser = parser;
+    public SparPriceSource(SparPriceHttpClient sparPriceHttpClient, RawPayloadArchive rawPayloadArchive,
+                           SparPriceParser sparPriceParser, Clock clock) {
+        this.sparPriceHttpClient = sparPriceHttpClient;
+        this.rawPayloadArchive = rawPayloadArchive;
+        this.sparPriceParser = sparPriceParser;
         this.clock = clock;
     }
 
     public SparPriceResponse fetch(String articleId, String outletCode) {
-        SparPriceHttpResponse response = httpClient.get(articleId, outletCode);
-        String body = new String(response.body(), StandardCharsets.UTF_8);
+        SparPriceHttpResponse sparPriceHttpResponse = sparPriceHttpClient.get(articleId, outletCode);
+        String body = new String(sparPriceHttpResponse.body(), StandardCharsets.UTF_8);
 
-        if (response.isNotFound()) {
-            if (!parser.isNoPrice(body)) {
-                throw new SparPriceFetchException(articleId, response.status(), response.remainingRequests(),
-                        "404 without Spar's no-price code", null);
+        if (sparPriceHttpResponse.isNotFound()) {
+            if (!sparPriceParser.isNoPrice(body)) {
+                throw new SparPriceFetchException(articleId, sparPriceHttpResponse.status(),
+                        sparPriceHttpResponse.remainingRequests(), "404 without Spar's no-price code", null);
             }
-            archive(articleId, outletCode, articleId + ".no-price.json", response);
-            return new SparPriceResponse.NoPrice(articleId, response.remainingRequests());
+            archive(articleId, outletCode, articleId + ".no-price.json", sparPriceHttpResponse);
+            return new SparPriceResponse.NoPrice(articleId, sparPriceHttpResponse.remainingRequests());
         }
 
-        archive(articleId, outletCode, articleId + ".json", response);
-        SparPriceDto price;
+        archive(articleId, outletCode, articleId + ".json", sparPriceHttpResponse);
+        SparPriceDto sparPriceDto;
         try {
-            price = parser.parse(articleId, body);
+            sparPriceDto = sparPriceParser.parse(articleId, body);
         } catch (SparPriceParseException e) {
-            e.attachRemainingRequests(response.remainingRequests());
+            e.attachRemainingRequests(sparPriceHttpResponse.remainingRequests());
             throw e;
         }
-        return new SparPriceResponse.Priced(price, response.remainingRequests());
+        return new SparPriceResponse.Priced(sparPriceDto, sparPriceHttpResponse.remainingRequests());
     }
 
-    private void archive(String articleId, String outletCode, String fileName, SparPriceHttpResponse response) {
+    private void archive(String articleId, String outletCode, String fileName,
+                         SparPriceHttpResponse sparPriceHttpResponse) {
         LocalDate observedOn = LocalDate.now(clock);
         try {
-            archive.store(List.of("spar", "price", observedOn.toString(), outletCode, fileName), response.body());
+            rawPayloadArchive.store(List.of("spar", "price", observedOn.toString(), outletCode, fileName),
+                    sparPriceHttpResponse.body());
         } catch (IOException | IllegalArgumentException e) {
-            throw new SparPriceFetchException(articleId, null, response.remainingRequests(),
+            throw new SparPriceFetchException(articleId, null, sparPriceHttpResponse.remainingRequests(),
                     "could not archive the raw body", e);
         }
     }

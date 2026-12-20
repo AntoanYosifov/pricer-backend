@@ -68,9 +68,9 @@ public class IngestionRunEntity {
     protected IngestionRunEntity() {
     }
 
-    public IngestionRunEntity(RetailerEntity retailer, IngestionRunKind kind, Instant startedAt) {
-        this.retailer = Objects.requireNonNull(retailer, "retailer");
-        this.kind = Objects.requireNonNull(kind, "kind");
+    public IngestionRunEntity(RetailerEntity retailerEntity, IngestionRunKind ingestionRunKind, Instant startedAt) {
+        this.retailer = Objects.requireNonNull(retailerEntity, "retailer");
+        this.kind = Objects.requireNonNull(ingestionRunKind, "kind");
         this.startedAt = Objects.requireNonNull(startedAt, "startedAt");
         this.status = IngestionRunStatus.RUNNING;
     }
@@ -82,36 +82,36 @@ public class IngestionRunEntity {
         }
     }
 
-    public void succeed(Instant finishedAt, RunCounts counts) {
+    public void succeed(Instant finishedAt, RunCounts runCounts) {
         requireRunning();
         Objects.requireNonNull(finishedAt, "finishedAt");
-        Objects.requireNonNull(counts, "counts");
-        if (!counts.isComplete()) {
-            throw new IllegalArgumentException("a successful run knows all its counts, was " + counts);
+        Objects.requireNonNull(runCounts, "counts");
+        if (!runCounts.isComplete()) {
+            throw new IllegalArgumentException("a successful run knows all its counts, was " + runCounts);
         }
 
         this.finishedAt = finishedAt;
-        assign(counts);
+        assign(runCounts);
         this.status = IngestionRunStatus.SUCCESS;
     }
 
-    public void fail(Instant finishedAt, FailureReason reason, RunCounts counts) {
+    public void fail(Instant finishedAt, FailureReason failureReason, RunCounts runCounts) {
         requireRunning();
         Objects.requireNonNull(finishedAt, "finishedAt");
-        Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(counts, "counts");
+        Objects.requireNonNull(failureReason, "reason");
+        Objects.requireNonNull(runCounts, "counts");
 
         this.finishedAt = finishedAt;
-        this.error = reason.text();
-        assign(counts);
+        this.error = failureReason.text();
+        assign(runCounts);
         this.status = IngestionRunStatus.FAILED;
     }
 
-    private void assign(RunCounts counts) {
-        this.itemsSeen = counts.seen();
-        this.itemsWritten = counts.written();
-        this.itemsFailed = counts.failed();
-        this.warnings = counts.warnings();
+    private void assign(RunCounts runCounts) {
+        this.itemsSeen = runCounts.seen();
+        this.itemsWritten = runCounts.written();
+        this.itemsFailed = runCounts.failed();
+        this.warnings = runCounts.warnings();
     }
 
     private void requireRunning() {

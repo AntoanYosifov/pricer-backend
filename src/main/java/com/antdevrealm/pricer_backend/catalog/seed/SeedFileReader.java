@@ -32,17 +32,17 @@ class SeedFileReader {
             .build();
 
     SeedFile read(InputStream yaml, String source) {
-        SeedFile file;
+        SeedFile seedFile;
         try {
-            file = mapper.readValue(yaml, SeedFile.class);
+            seedFile = mapper.readValue(yaml, SeedFile.class);
         } catch (JacksonException e) {
             throw new InvalidSeedException("Seed file " + source + " is not readable: " + e.getOriginalMessage()
                     + " at " + e.getPathReference() + location(e), e);
         }
-        if (file == null) {
+        if (seedFile == null) {
             throw new InvalidSeedException("Seed file " + source + " is empty", null);
         }
-        return file;
+        return seedFile;
     }
 
     private static String location(JacksonException e) {

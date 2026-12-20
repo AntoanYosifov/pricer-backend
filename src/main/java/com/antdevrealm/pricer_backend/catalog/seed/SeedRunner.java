@@ -13,14 +13,14 @@ class SeedRunner implements ApplicationRunner {
 
     static final Resource SEED = new ClassPathResource("seed/products.yaml");
 
-    private final SeedLoader loader;
+    private final SeedLoader seedLoader;
 
-    SeedRunner(SeedLoader loader) {
-        this.loader = loader;
+    SeedRunner(SeedLoader seedLoader) {
+        this.seedLoader = seedLoader;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        loader.load(SEED);
+        seedLoader.load(SEED);
     }
 }

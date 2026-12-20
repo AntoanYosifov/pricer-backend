@@ -45,8 +45,8 @@ public class OutletEntity {
     protected OutletEntity() {
     }
 
-    public OutletEntity(RetailerEntity retailer, String externalCode, String name, boolean isDefault) {
-        this.retailer = Objects.requireNonNull(retailer, "retailer");
+    public OutletEntity(RetailerEntity retailerEntity, String externalCode, String name, boolean isDefault) {
+        this.retailer = Objects.requireNonNull(retailerEntity, "retailer");
         this.externalCode = Objects.requireNonNull(externalCode, "externalCode");
         this.name = Objects.requireNonNull(name, "name");
         this.isDefault = isDefault;

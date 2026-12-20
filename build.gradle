@@ -37,6 +37,7 @@ dependencies {
 	testImplementation 'org.testcontainers:testcontainers-postgresql'
 	testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
 	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
+	testImplementation 'com.github.javaparser:javaparser-core:3.29.0'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

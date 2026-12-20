@@ -63,9 +63,10 @@ public class RetailerProductEntity {
     protected RetailerProductEntity() {
     }
 
-    public RetailerProductEntity(RetailerEntity retailer, ProductEntity product, String externalId, String url) {
-        this.retailer = Objects.requireNonNull(retailer, "retailer");
-        this.product = Objects.requireNonNull(product, "product");
+    public RetailerProductEntity(RetailerEntity retailerEntity, ProductEntity productEntity, String externalId,
+                                 String url) {
+        this.retailer = Objects.requireNonNull(retailerEntity, "retailer");
+        this.product = Objects.requireNonNull(productEntity, "product");
         this.externalId = Objects.requireNonNull(externalId, "externalId");
         this.url = Objects.requireNonNull(url, "url");
     }
@@ -96,8 +97,8 @@ public class RetailerProductEntity {
         return product;
     }
 
-    public void setProduct(ProductEntity product) {
-        this.product = Objects.requireNonNull(product, "product");
+    public void setProduct(ProductEntity productEntity) {
+        this.product = Objects.requireNonNull(productEntity, "product");
     }
 
     public String getExternalId() {

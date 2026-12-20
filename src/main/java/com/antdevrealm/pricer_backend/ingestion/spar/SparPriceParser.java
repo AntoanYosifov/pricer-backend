@@ -62,7 +62,8 @@ public class SparPriceParser {
         JsonNode statt = root.get("stattPrice");
         BigDecimal regularPrice = isAbsent(statt) ? price : warnings.optional("stattPrice", () -> requiredMoney(statt));
         BigDecimal omnibus = warnings.optional("omnibusPrice", () -> optionalMoney(root.get("omnibusPrice")));
-        ComparisonPrice comparison = warnings.optional("comparisonPrice", () -> comparison(root.get("comparisonPrice")));
+        ComparisonPrice comparisonPrice =
+                warnings.optional("comparisonPrice", () -> comparison(root.get("comparisonPrice")));
         LocalDate forDate = warnings.optional("forDate", () -> date(root.get("forDate")));
 
         JsonNode flags = warnings.optional("aktionsKennzeichen", () -> object(root.get("aktionsKennzeichen")));
@@ -77,9 +78,9 @@ public class SparPriceParser {
                 price,
                 regularPrice,
                 omnibus,
-                comparison == null ? null : comparison.price(),
-                comparison == null ? null : comparison.quantity(),
-                comparison == null ? null : comparison.unit(),
+                comparisonPrice == null ? null : comparisonPrice.price(),
+                comparisonPrice == null ? null : comparisonPrice.quantity(),
+                comparisonPrice == null ? null : comparisonPrice.unit(),
                 forDate,
                 flag(warnings, flags, "inAngebot"),
                 flag(warnings, flags, "hasAktionsPrice"),
