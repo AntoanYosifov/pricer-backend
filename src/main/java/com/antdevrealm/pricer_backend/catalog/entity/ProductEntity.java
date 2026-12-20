@@ -50,10 +50,10 @@ public class ProductEntity {
     protected ProductEntity() {
     }
 
-    public ProductEntity(String slug, String name, CategoryEntity category, UnitType unitType) {
+    public ProductEntity(String slug, String name, CategoryEntity categoryEntity, UnitType unitType) {
         this.slug = Objects.requireNonNull(slug, "slug");
         this.name = Objects.requireNonNull(name, "name");
-        this.category = Objects.requireNonNull(category, "category");
+        this.category = Objects.requireNonNull(categoryEntity, "category");
         this.unitType = Objects.requireNonNull(unitType, "unitType");
     }
 
@@ -77,8 +77,8 @@ public class ProductEntity {
         return category;
     }
 
-    public void setCategory(CategoryEntity category) {
-        this.category = Objects.requireNonNull(category, "category");
+    public void setCategory(CategoryEntity categoryEntity) {
+        this.category = Objects.requireNonNull(categoryEntity, "category");
     }
 
     public UnitType getUnitType() {

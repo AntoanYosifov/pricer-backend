@@ -37,118 +37,121 @@ public class SparPriceIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(SparPriceIngestionService.class);
 
-    private final SparPriceFetchService fetchService;
-    private final SparIngestionProperties properties;
-    private final PriceObservationWriter writer;
+    private final SparPriceFetchService sparPriceFetchService;
+    private final SparIngestionProperties sparIngestionProperties;
+    private final PriceObservationWriter priceObservationWriter;
     private final RetailerRepository retailerRepo;
     private final OutletRepository outletRepo;
     private final RetailerProductRepository retailerProductRepo;
     private final IngestionRunRepository ingestionRunRepo;
     private final TransactionTemplate tx;
-    private final HeartbeatClient heartbeat;
+    private final HeartbeatClient heartbeatClient;
     private final Clock clock;
 
-    SparPriceIngestionService(SparPriceFetchService fetchService, SparIngestionProperties properties,
-                              PriceObservationWriter writer,
+    SparPriceIngestionService(SparPriceFetchService sparPriceFetchService,
+                              SparIngestionProperties sparIngestionProperties,
+                              PriceObservationWriter priceObservationWriter,
                               RetailerRepository retailerRepo, OutletRepository outletRepo,
                               RetailerProductRepository retailerProductRepo,
                               IngestionRunRepository ingestionRunRepo,
-                              PlatformTransactionManager transactionManager, HeartbeatClient heartbeat,
+                              PlatformTransactionManager transactionManager, HeartbeatClient heartbeatClient,
                               Clock clock) {
-        this.fetchService = fetchService;
-        this.properties = properties;
-        this.writer = writer;
+        this.sparPriceFetchService = sparPriceFetchService;
+        this.sparIngestionProperties = sparIngestionProperties;
+        this.priceObservationWriter = priceObservationWriter;
         this.retailerRepo = retailerRepo;
         this.outletRepo = outletRepo;
         this.retailerProductRepo = retailerProductRepo;
         this.ingestionRunRepo = ingestionRunRepo;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.heartbeat = heartbeat;
+        this.heartbeatClient = heartbeatClient;
         this.clock = clock;
     }
 
     public UUID run() {
-        heartbeat.started();
-        StartedRun started;
+        heartbeatClient.started();
+        StartedRun startedRun;
         try {
-            started = tx.execute(status -> start());
+            startedRun = tx.execute(status -> start());
         } catch (Throwable e) {
-            heartbeat.failed(null, null, FailureReason.typesOf(e).text());
+            heartbeatClient.failed(null, null, FailureReason.typesOf(e).text());
             throw e;
         }
 
-        FetchProgress progress = new FetchProgress();
-        RunResult result;
+        FetchProgress fetchProgress = new FetchProgress();
+        RunResult runResult;
         try {
-            RunContext context = tx.execute(status -> loadContext(started));
-            String stopReason = fetchService.fetchAll(context, progress);
-            result = tx.execute(status -> finish(context, progress, stopReason));
+            RunContext runContext = tx.execute(status -> loadContext(startedRun));
+            String stopReason = sparPriceFetchService.fetchAll(runContext, fetchProgress);
+            runResult = tx.execute(status -> finish(runContext, fetchProgress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            recordFailure(started.runId(), progress, e);
+            recordFailure(startedRun.runId(), fetchProgress, e);
             // Types only: a database error's message can quote the rejected row, prices included.
-            heartbeat.failed(started.runId(), null, FailureReason.typesOf(e).text());
+            heartbeatClient.failed(startedRun.runId(), null, FailureReason.typesOf(e).text());
             if (e instanceof Error error) {
                 throw error;
             }
-            return started.runId();
+            return startedRun.runId();
         }
 
-        if (result.failure() == null) {
-            heartbeat.succeeded(started.runId(), result.written());
+        if (runResult.failure() == null) {
+            heartbeatClient.succeeded(startedRun.runId(), runResult.written());
         } else {
-            heartbeat.failed(started.runId(), result.written(), result.failure());
+            heartbeatClient.failed(startedRun.runId(), runResult.written(), runResult.failure());
         }
-        return started.runId();
+        return startedRun.runId();
     }
 
     private StartedRun start() {
-        RetailerEntity retailer = retailerRepo.findByCode(RETAILER_CODE)
+        RetailerEntity retailerEntity = retailerRepo.findByCode(RETAILER_CODE)
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' is not seeded"));
         Instant startedAt = clock.instant();
-        IngestionRunEntity run = ingestionRunRepo.save(
-                new IngestionRunEntity(retailer, IngestionRunKind.PRICE, startedAt));
-        return new StartedRun(run.getId(), retailer.getId(), LocalDate.ofInstant(startedAt, clock.getZone()));
+        IngestionRunEntity ingestionRunEntity = ingestionRunRepo.save(
+                new IngestionRunEntity(retailerEntity, IngestionRunKind.PRICE, startedAt));
+        return new StartedRun(ingestionRunEntity.getId(), retailerEntity.getId(),
+                LocalDate.ofInstant(startedAt, clock.getZone()));
     }
 
-    private RunContext loadContext(StartedRun started) {
-        OutletEntity outlet = outletRepo.findDefaultOf(started.retailerId())
+    private RunContext loadContext(StartedRun startedRun) {
+        OutletEntity outletEntity = outletRepo.findDefaultOf(startedRun.retailerId())
                 .orElseThrow(() -> new IllegalStateException("retailer '" + RETAILER_CODE + "' has no default outlet"));
-        List<ListingDto> listings = retailerProductRepo.findListingsOf(started.retailerId());
-        return new RunContext(started.runId(), outlet.getId(), outlet.getExternalCode(), listings,
-                started.observedOn());
+        List<ListingDto> listingDtos = retailerProductRepo.findListingsOf(startedRun.retailerId());
+        return new RunContext(startedRun.runId(), outletEntity.getId(), outletEntity.getExternalCode(), listingDtos,
+                startedRun.observedOn());
     }
 
-    private RunResult finish(RunContext context, FetchProgress progress, String stopReason) {
-        UUID runId = context.runId();
-        int written = writer.write(progress.observations);
-        IngestionRunEntity run = load(runId, progress);
-        RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
+    private RunResult finish(RunContext runContext, FetchProgress fetchProgress, String stopReason) {
+        UUID runId = runContext.runId();
+        int written = priceObservationWriter.write(fetchProgress.priceObservationDtos);
+        IngestionRunEntity ingestionRunEntity = load(runId, fetchProgress);
+        RunCounts runCounts = new RunCounts(fetchProgress.seen, written, fetchProgress.failed, fetchProgress.warnings);
         String failure = stopReason;
         if (failure == null) {
-            failure = PriceCoverage.of(context, progress).shortfall(properties.minPricedPercent());
+            failure = PriceCoverage.of(runContext, fetchProgress).shortfall(sparIngestionProperties.minPricedPercent());
         }
         // Enough prices were fetched, so zero rows means the write itself went wrong.
         if (failure == null && written == 0) {
-            failure = "no price observation written: " + progress.seen + " seen, " + progress.failed + " failed";
+            failure = "no price observation written: " + fetchProgress.seen + " seen, " + fetchProgress.failed
+                    + " failed";
         }
         if (failure == null) {
-            run.succeed(clock.instant(), counts);
+            ingestionRunEntity.succeed(clock.instant(), runCounts);
         } else {
-            run.fail(clock.instant(), new FailureReason(failure), counts);
+            ingestionRunEntity.fail(clock.instant(), new FailureReason(failure), runCounts);
         }
-        log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, run.getStatus(), counts,
-                progress.minRemaining);
+        log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, ingestionRunEntity.getStatus(),
+                runCounts, fetchProgress.minRemaining);
         return new RunResult(written, failure);
     }
 
-    private void recordFailure(UUID runId, FetchProgress progress, Throwable cause) {
+    private void recordFailure(UUID runId, FetchProgress fetchProgress, Throwable cause) {
         try {
-            tx.executeWithoutResult(status -> load(runId, progress).fail(clock.instant(), FailureReason.of(cause),
-                    new RunCounts(progress.seen, null, progress.failed, progress.warnings)));
+            tx.executeWithoutResult(status -> load(runId, fetchProgress).fail(clock.instant(), FailureReason.of(cause),
+                    new RunCounts(fetchProgress.seen, null, fetchProgress.failed, fetchProgress.warnings)));
             log.error("Spar price run {} failed", runId, cause);
         } catch (Throwable recordingFailure) {
             recordingFailure.addSuppressed(cause);
@@ -157,13 +160,13 @@ public class SparPriceIngestionService {
         }
     }
 
-    private IngestionRunEntity load(UUID runId, FetchProgress progress) {
-        IngestionRunEntity run = ingestionRunRepo.findById(runId)
+    private IngestionRunEntity load(UUID runId, FetchProgress fetchProgress) {
+        IngestionRunEntity ingestionRunEntity = ingestionRunRepo.findById(runId)
                 .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
-        if (progress.minRemaining != null) {
-            run.observeRemainingRequests(progress.minRemaining);
+        if (fetchProgress.minRemaining != null) {
+            ingestionRunEntity.observeRemainingRequests(fetchProgress.minRemaining);
         }
-        return run;
+        return ingestionRunEntity;
     }
 
     private record StartedRun(UUID runId, UUID retailerId, LocalDate observedOn) {

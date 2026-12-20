@@ -33,8 +33,8 @@ class SeedLoader {
 
     private static final Logger log = LoggerFactory.getLogger(SeedLoader.class);
 
-    private final SeedFileReader reader = new SeedFileReader();
-    private final SeedFileValidator validator = new SeedFileValidator();
+    private final SeedFileReader seedFileReader = new SeedFileReader();
+    private final SeedFileValidator seedFileValidator = new SeedFileValidator();
 
     private final RetailerRepository retailerRepo;
     private final OutletRepository outletRepo;
@@ -61,131 +61,139 @@ class SeedLoader {
     @Transactional
     void load(Resource resource) {
         String source = resource.getDescription();
-        SeedFile file;
+        SeedFile seedFile;
         try (InputStream in = resource.getInputStream()) {
-            file = reader.read(in, source);
+            seedFile = seedFileReader.read(in, source);
         } catch (IOException e) {
             throw new UncheckedIOException("Seed file " + source + " cannot be opened", e);
         }
-        validator.validate(file, source);
+        seedFileValidator.validate(seedFile, source);
 
-        Map<String, RetailerEntity> retailers = upsertRetailers(file.retailers(), source);
-        Map<String, ProductEntity> products = upsertProducts(file.products(), source);
-        upsertRetailerProducts(file.products(), retailers, products, source);
+        Map<String, RetailerEntity> retailerEntitiesByCode = upsertRetailers(seedFile.retailers(), source);
+        Map<String, ProductEntity> productEntitiesBySlug = upsertProducts(seedFile.products(), source);
+        upsertRetailerProducts(seedFile.products(), retailerEntitiesByCode, productEntitiesBySlug, source);
 
-        log.info("Seed loaded from {}: {} retailers, {} products", source, file.retailers().size(),
-                file.products().size());
+        log.info("Seed loaded from {}: {} retailers, {} products", source, seedFile.retailers().size(),
+                seedFile.products().size());
     }
 
-    private Map<String, RetailerEntity> upsertRetailers(List<SeedFile.Retailer> yaml, String source) {
-        Map<String, RetailerEntity> byCode = index(retailerRepo.findAll(), RetailerEntity::getCode);
-        Map<OutletKey, OutletEntity> outlets = index(outletRepo.findAll(),
+    private Map<String, RetailerEntity> upsertRetailers(List<SeedFile.Retailer> seedFileRetailers, String source) {
+        Map<String, RetailerEntity> retailerEntitiesByCode = index(retailerRepo.findAll(), RetailerEntity::getCode);
+        Map<OutletKey, OutletEntity> outletEntitiesByKey = index(outletRepo.findAll(),
                 o -> new OutletKey(o.getRetailer().getId(), o.getExternalCode()));
-        Map<UUID, String> defaultOutlets = outlets.values().stream()
+        Map<UUID, String> defaultOutlets = outletEntitiesByKey.values().stream()
                 .filter(OutletEntity::isDefault)
                 .collect(Collectors.toMap(o -> o.getRetailer().getId(), OutletEntity::getExternalCode));
 
-        for (SeedFile.Retailer r : yaml) {
-            RetailerEntity retailer = byCode.get(r.code());
-            if (retailer == null) {
-                retailer = retailerRepo.save(new RetailerEntity(r.code(), r.name(), r.websiteUrl()));
-                byCode.put(r.code(), retailer);
+        for (SeedFile.Retailer seedFileRetailer : seedFileRetailers) {
+            RetailerEntity retailerEntity = retailerEntitiesByCode.get(seedFileRetailer.code());
+            if (retailerEntity == null) {
+                retailerEntity = retailerRepo.save(new RetailerEntity(seedFileRetailer.code(), seedFileRetailer.name(),
+                        seedFileRetailer.websiteUrl()));
+                retailerEntitiesByCode.put(seedFileRetailer.code(), retailerEntity);
             } else {
-                retailer.setName(r.name());
-                retailer.setWebsiteUrl(r.websiteUrl());
+                retailerEntity.setName(seedFileRetailer.name());
+                retailerEntity.setWebsiteUrl(seedFileRetailer.websiteUrl());
             }
-            for (SeedFile.Outlet o : r.outlets()) {
-                OutletEntity outlet = outlets.get(new OutletKey(retailer.getId(), o.externalCode()));
-                if (outlet == null) {
-                    String existingDefault = defaultOutlets.get(retailer.getId());
-                    if (o.isDefault() && existingDefault != null) {
-                        throw new InvalidSeedException("Seed file " + source + ": retailer '" + r.code()
-                                + "' outlet '" + o.externalCode() + "' would be a second default next to '"
+            for (SeedFile.Outlet seedFileOutlet : seedFileRetailer.outlets()) {
+                OutletEntity outletEntity = outletEntitiesByKey.get(
+                        new OutletKey(retailerEntity.getId(), seedFileOutlet.externalCode()));
+                if (outletEntity == null) {
+                    String existingDefault = defaultOutlets.get(retailerEntity.getId());
+                    if (seedFileOutlet.isDefault() && existingDefault != null) {
+                        throw new InvalidSeedException("Seed file " + source + ": retailer '" + seedFileRetailer.code()
+                                + "' outlet '" + seedFileOutlet.externalCode() + "' would be a second default next to '"
                                 + existingDefault + "'. Moving the default is a manual two-step UPDATE.", null);
                     }
-                    outletRepo.save(new OutletEntity(retailer, o.externalCode(), o.name(), o.isDefault()));
+                    outletRepo.save(new OutletEntity(retailerEntity, seedFileOutlet.externalCode(),
+                            seedFileOutlet.name(), seedFileOutlet.isDefault()));
                 } else {
-                    outlet.setName(o.name());
-                    if (outlet.isDefault() != o.isDefault()) {
+                    outletEntity.setName(seedFileOutlet.name());
+                    if (outletEntity.isDefault() != seedFileOutlet.isDefault()) {
                         log.warn("Retailer '{}' outlet '{}': is_default is {} in {} but {} in the database; left "
                                         + "unchanged, moving the default is a manual two-step UPDATE",
-                                r.code(), o.externalCode(), o.isDefault(), source, outlet.isDefault());
+                                seedFileRetailer.code(), seedFileOutlet.externalCode(), seedFileOutlet.isDefault(),
+                                source, outletEntity.isDefault());
                     }
                 }
             }
         }
-        return byCode;
+        return retailerEntitiesByCode;
     }
 
-    private Map<String, ProductEntity> upsertProducts(List<SeedFile.Product> yaml, String source) {
-        Map<String, CategoryEntity> categories = index(categoryRepo.findAll(), CategoryEntity::getSlug);
-        Map<String, ProductEntity> bySlug = index(productRepo.findAll(), ProductEntity::getSlug);
+    private Map<String, ProductEntity> upsertProducts(List<SeedFile.Product> seedFileProducts, String source) {
+        Map<String, CategoryEntity> categoryEntitiesBySlug = index(categoryRepo.findAll(), CategoryEntity::getSlug);
+        Map<String, ProductEntity> productEntitiesBySlug = index(productRepo.findAll(), ProductEntity::getSlug);
         Set<String> inYaml = new HashSet<>();
 
-        for (SeedFile.Product p : yaml) {
-            inYaml.add(p.slug());
-            CategoryEntity category = categories.computeIfAbsent(p.category(), this::createCategory);
-            ProductEntity product = bySlug.get(p.slug());
-            if (product == null) {
-                product = productRepo.save(new ProductEntity(p.slug(), p.name(), category, p.unitType()));
-                bySlug.put(p.slug(), product);
+        for (SeedFile.Product seedFileProduct : seedFileProducts) {
+            inYaml.add(seedFileProduct.slug());
+            CategoryEntity categoryEntity =
+                    categoryEntitiesBySlug.computeIfAbsent(seedFileProduct.category(), this::createCategory);
+            ProductEntity productEntity = productEntitiesBySlug.get(seedFileProduct.slug());
+            if (productEntity == null) {
+                productEntity = productRepo.save(new ProductEntity(seedFileProduct.slug(), seedFileProduct.name(),
+                        categoryEntity, seedFileProduct.unitType()));
+                productEntitiesBySlug.put(seedFileProduct.slug(), productEntity);
             } else {
-                if (product.getUnitType() != p.unitType()) {
-                    throw new InvalidSeedException("Seed file " + source + ": product '" + p.slug()
-                            + "' has unit_type " + p.unitType() + " but the database has " + product.getUnitType()
-                            + ". unit_type cannot change: the product's existing price history would be wrong.",
-                            null);
+                if (productEntity.getUnitType() != seedFileProduct.unitType()) {
+                    throw new InvalidSeedException("Seed file " + source + ": product '" + seedFileProduct.slug()
+                            + "' has unit_type " + seedFileProduct.unitType() + " but the database has "
+                            + productEntity.getUnitType()
+                            + ". unit_type cannot change: the product's existing price history would be wrong.", null);
                 }
-                product.setName(p.name());
-                product.setCategory(category);
+                productEntity.setName(seedFileProduct.name());
+                productEntity.setCategory(categoryEntity);
             }
         }
 
-        bySlug.keySet().stream().filter(slug -> !inYaml.contains(slug)).sorted().forEach(slug ->
+        productEntitiesBySlug.keySet().stream().filter(slug -> !inYaml.contains(slug)).sorted().forEach(slug ->
                 log.warn("Product '{}' is in the database but not in {}; left unchanged", slug, source));
-        return bySlug;
+        return productEntitiesBySlug;
     }
 
     private CategoryEntity createCategory(String slug) {
-        CategoryEntity category = new CategoryEntity(slug);
-        category.setName(slug);
-        return categoryRepo.save(category);
+        CategoryEntity categoryEntity = new CategoryEntity(slug);
+        categoryEntity.setName(slug);
+        return categoryRepo.save(categoryEntity);
     }
 
-    private void upsertRetailerProducts(List<SeedFile.Product> yaml, Map<String, RetailerEntity> retailers,
-                                        Map<String, ProductEntity> products, String source) {
-        Map<ListingKey, RetailerProductEntity> existing = index(retailerProductRepo.findAll(),
-                rp -> new ListingKey(rp.getRetailer().getId(), rp.getExternalId()));
-        Set<ListingKey> inYaml = new HashSet<>();
+    private void upsertRetailerProducts(List<SeedFile.Product> seedFileProducts,
+                                        Map<String, RetailerEntity> retailerEntitiesByCode,
+                                        Map<String, ProductEntity> productEntitiesBySlug, String source) {
+        Map<ListingKey, RetailerProductEntity> existingRetailerProductEntitiesByKey = index(
+                retailerProductRepo.findAll(), rp -> new ListingKey(rp.getRetailer().getId(), rp.getExternalId()));
+        Set<ListingKey> seedFileListingKeys = new HashSet<>();
 
-        for (SeedFile.Product p : yaml) {
-            ProductEntity product = products.get(p.slug());
-            for (Map.Entry<String, SeedFile.Listing> entry : p.retailers().entrySet()) {
-                RetailerEntity retailer = retailers.get(entry.getKey());
-                SeedFile.Listing listing = entry.getValue();
-                ListingKey key = new ListingKey(retailer.getId(), listing.externalId());
-                inYaml.add(key);
-                RetailerProductEntity rp = existing.get(key);
-                if (rp == null) {
+        for (SeedFile.Product seedFileProduct : seedFileProducts) {
+            ProductEntity productEntity = productEntitiesBySlug.get(seedFileProduct.slug());
+            for (Map.Entry<String, SeedFile.Listing> entry : seedFileProduct.retailers().entrySet()) {
+                RetailerEntity retailerEntity = retailerEntitiesByCode.get(entry.getKey());
+                SeedFile.Listing seedFileListing = entry.getValue();
+                ListingKey listingKey = new ListingKey(retailerEntity.getId(), seedFileListing.externalId());
+                seedFileListingKeys.add(listingKey);
+                RetailerProductEntity retailerProductEntity = existingRetailerProductEntitiesByKey.get(listingKey);
+                if (retailerProductEntity == null) {
                     retailerProductRepo.save(
-                            new RetailerProductEntity(retailer, product, listing.externalId(), listing.url()));
+                            new RetailerProductEntity(retailerEntity, productEntity, seedFileListing.externalId(),
+                                    seedFileListing.url()));
                 } else {
-                    ProductEntity current = rp.getProduct();
-                    if (current.getUnitType() != product.getUnitType()) {
+                    ProductEntity currentProductEntity = retailerProductEntity.getProduct();
+                    if (currentProductEntity.getUnitType() != productEntity.getUnitType()) {
                         throw new InvalidSeedException("Seed file " + source + ": retailer product ("
-                                + entry.getKey() + ", " + listing.externalId() + ") moves from '"
-                                + current.getSlug() + "' (" + current.getUnitType() + ") to '" + product.getSlug()
-                                + "' (" + product.getUnitType() + "). Its price history would be read in the "
-                                + "wrong unit.", null);
+                                + entry.getKey() + ", " + seedFileListing.externalId() + ") moves from '"
+                                + currentProductEntity.getSlug() + "' (" + currentProductEntity.getUnitType() + ") to '"
+                                + productEntity.getSlug() + "' (" + productEntity.getUnitType()
+                                + "). Its price history would be read in the wrong unit.", null);
                     }
-                    rp.setUrl(listing.url());
-                    rp.setProduct(product);
+                    retailerProductEntity.setUrl(seedFileListing.url());
+                    retailerProductEntity.setProduct(productEntity);
                 }
             }
         }
 
-        existing.entrySet().stream()
-                .filter(e -> !inYaml.contains(e.getKey()))
+        existingRetailerProductEntitiesByKey.entrySet().stream()
+                .filter(e -> !seedFileListingKeys.contains(e.getKey()))
                 .map(e -> "(" + e.getValue().getRetailer().getCode() + ", " + e.getKey().externalId() + ")")
                 .sorted()
                 .forEach(id -> log.warn("Retailer product {} is in the database but not in the seed; left unchanged",

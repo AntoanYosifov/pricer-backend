@@ -66,50 +66,52 @@ public class PriceObservationWriter {
     }
 
     @Transactional
-    public int write(List<PriceObservationDto> observations) {
-        Objects.requireNonNull(observations, "observations");
-        if (observations.isEmpty()) {
+    public int write(List<PriceObservationDto> priceObservationDtos) {
+        Objects.requireNonNull(priceObservationDtos, "observations");
+        if (priceObservationDtos.isEmpty()) {
             return 0;
         }
-        SqlParameterSource[] batch = observations.stream()
+        SqlParameterSource[] batch = priceObservationDtos.stream()
                 .map(PriceObservationWriter::parameters)
                 .toArray(SqlParameterSource[]::new);
         int[] counts = jdbc.batchUpdate(UPSERT, batch);
         int written = 0;
         for (int i = 0; i < counts.length; i++) {
             if (counts[i] == 0) {
-                PriceObservationDto kept = observations.get(i);
+                PriceObservationDto skippedPriceObservationDto = priceObservationDtos.get(i);
                 log.info("UNAVAILABLE for retailer product {} at outlet {} on {} not written: the day already has an OK row",
-                        kept.retailerProductId(), kept.outletId(), kept.observedOn());
+                        skippedPriceObservationDto.retailerProductId(), skippedPriceObservationDto.outletId(),
+                        skippedPriceObservationDto.observedOn());
             }
             written += counts[i];
         }
         return written;
     }
 
-    private static SqlParameterSource parameters(PriceObservationDto o) {
+    private static SqlParameterSource parameters(PriceObservationDto priceObservationDto) {
         return new MapSqlParameterSource()
-                .addValue("retailerProductId", o.retailerProductId(), Types.OTHER)
-                .addValue("outletId", o.outletId(), Types.OTHER)
-                .addValue("observedOn", o.observedOn(), Types.DATE)
-                .addValue("fetchedAt", o.fetchedAt().atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
-                .addValue("ingestionRunId", o.ingestionRunId(), Types.OTHER)
-                .addValue("sourcePriceDate", o.sourcePriceDate(), Types.DATE)
-                .addValue("status", o.status().name(), Types.VARCHAR)
-                .addValue("price", o.price(), Types.NUMERIC)
-                .addValue("regularPrice", o.regularPrice(), Types.NUMERIC)
-                .addValue("omnibusPrice", o.omnibusPrice(), Types.NUMERIC)
-                .addValue("sourceUnitPrice", o.sourceUnitPrice(), Types.NUMERIC)
-                .addValue("sourceUnitQuantity", o.sourceUnitQuantity(), Types.NUMERIC)
-                .addValue("sourceUnit", o.sourceUnit(), Types.VARCHAR)
-                .addValue("onPromotion", o.onPromotion(), Types.BOOLEAN)
-                .addValue("hasPromotionPrice", o.hasPromotionPrice(), Types.BOOLEAN)
-                .addValue("everydayLowPrice", o.everydayLowPrice(), Types.BOOLEAN)
-                .addValue("priceReduced", o.priceReduced(), Types.BOOLEAN)
-                .addValue("priceReducedSince", o.priceReducedSince(), Types.DATE)
-                .addValue("priceReductionReason", o.priceReductionReason(), Types.VARCHAR)
-                .addValue("multibuyDiscount", o.multibuyDiscount(), Types.BOOLEAN)
-                .addValue("percentageDiscount", o.percentageDiscount(), Types.BOOLEAN)
-                .addValue("appVoucher", o.appVoucher(), Types.BOOLEAN);
+                .addValue("retailerProductId", priceObservationDto.retailerProductId(), Types.OTHER)
+                .addValue("outletId", priceObservationDto.outletId(), Types.OTHER)
+                .addValue("observedOn", priceObservationDto.observedOn(), Types.DATE)
+                .addValue("fetchedAt", priceObservationDto.fetchedAt().atOffset(ZoneOffset.UTC),
+                        Types.TIMESTAMP_WITH_TIMEZONE)
+                .addValue("ingestionRunId", priceObservationDto.ingestionRunId(), Types.OTHER)
+                .addValue("sourcePriceDate", priceObservationDto.sourcePriceDate(), Types.DATE)
+                .addValue("status", priceObservationDto.status().name(), Types.VARCHAR)
+                .addValue("price", priceObservationDto.price(), Types.NUMERIC)
+                .addValue("regularPrice", priceObservationDto.regularPrice(), Types.NUMERIC)
+                .addValue("omnibusPrice", priceObservationDto.omnibusPrice(), Types.NUMERIC)
+                .addValue("sourceUnitPrice", priceObservationDto.sourceUnitPrice(), Types.NUMERIC)
+                .addValue("sourceUnitQuantity", priceObservationDto.sourceUnitQuantity(), Types.NUMERIC)
+                .addValue("sourceUnit", priceObservationDto.sourceUnit(), Types.VARCHAR)
+                .addValue("onPromotion", priceObservationDto.onPromotion(), Types.BOOLEAN)
+                .addValue("hasPromotionPrice", priceObservationDto.hasPromotionPrice(), Types.BOOLEAN)
+                .addValue("everydayLowPrice", priceObservationDto.everydayLowPrice(), Types.BOOLEAN)
+                .addValue("priceReduced", priceObservationDto.priceReduced(), Types.BOOLEAN)
+                .addValue("priceReducedSince", priceObservationDto.priceReducedSince(), Types.DATE)
+                .addValue("priceReductionReason", priceObservationDto.priceReductionReason(), Types.VARCHAR)
+                .addValue("multibuyDiscount", priceObservationDto.multibuyDiscount(), Types.BOOLEAN)
+                .addValue("percentageDiscount", priceObservationDto.percentageDiscount(), Types.BOOLEAN)
+                .addValue("appVoucher", priceObservationDto.appVoucher(), Types.BOOLEAN);
     }
 }

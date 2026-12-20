@@ -26,14 +26,14 @@ public class HeartbeatClient {
     private final RestClient restClient;
     private final String url;
 
-    public HeartbeatClient(RestClient.Builder builder, HeartbeatProperties properties) {
-        this.url = properties.url() == null ? "" : properties.url().strip();
+    public HeartbeatClient(RestClient.Builder builder, HeartbeatProperties heartbeatProperties) {
+        this.url = heartbeatProperties.url() == null ? "" : heartbeatProperties.url().strip();
 
         HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(properties.connectTimeout())
+                .connectTimeout(heartbeatProperties.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(properties.readTimeout());
+        requestFactory.setReadTimeout(heartbeatProperties.readTimeout());
 
         this.restClient = builder.clone().requestFactory(requestFactory).build();
     }
@@ -77,8 +77,8 @@ public class HeartbeatClient {
         }
     }
 
-    private static String body(IngestionRunStatus status, UUID runId, Integer itemsWritten, String reason) {
-        StringBuilder body = new StringBuilder("status=").append(status);
+    private static String body(IngestionRunStatus ingestionRunStatus, UUID runId, Integer itemsWritten, String reason) {
+        StringBuilder body = new StringBuilder("status=").append(ingestionRunStatus);
         if (runId != null) {
             body.append("\nrun_id=").append(runId);
         }

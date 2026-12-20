@@ -19,83 +19,87 @@ class SparPriceFetchService {
 
     private static final Logger log = LoggerFactory.getLogger(SparPriceFetchService.class);
 
-    private final SparPriceSource source;
-    private final SparIngestionProperties properties;
+    private final SparPriceSource sparPriceSource;
+    private final SparIngestionProperties sparIngestionProperties;
     private final Clock clock;
 
-    SparPriceFetchService(SparPriceSource source, SparIngestionProperties properties, Clock clock) {
-        this.source = source;
-        this.properties = properties;
+    SparPriceFetchService(SparPriceSource sparPriceSource, SparIngestionProperties sparIngestionProperties,
+                          Clock clock) {
+        this.sparPriceSource = sparPriceSource;
+        this.sparIngestionProperties = sparIngestionProperties;
         this.clock = clock;
     }
 
     /**
-     * Adds every price and count to {@code progress} as it goes.
+     * Adds every price and count to {@code fetchProgress} as it goes.
      *
      * @return why the loop stopped with listings left, or null when every listing was tried
      */
-    String fetchAll(RunContext context, FetchProgress progress) throws InterruptedException {
-        for (ListingDto listing : context.listings()) {
-            if (progress.seen > 0) {
-                Thread.sleep(properties.requestDelay());
+    String fetchAll(RunContext runContext, FetchProgress fetchProgress) throws InterruptedException {
+        for (ListingDto listingDto : runContext.listings()) {
+            if (fetchProgress.seen > 0) {
+                Thread.sleep(sparIngestionProperties.requestDelay());
             }
-            progress.seen++;
-            boolean rateLimited = fetchOne(context, listing, progress);
+            fetchProgress.seen++;
+            boolean rateLimited = fetchOne(runContext, listingDto, fetchProgress);
 
-            String limit = limitReached(rateLimited, progress);
-            if (limit != null && progress.seen < context.listings().size()) {
-                return "stopped after " + progress.seen + " of " + context.listings().size() + " articles: " + limit;
+            String limit = limitReached(rateLimited, fetchProgress);
+            if (limit != null && fetchProgress.seen < runContext.listings().size()) {
+                return "stopped after " + fetchProgress.seen + " of " + runContext.listings().size() + " articles: "
+                        + limit;
             }
             if (limit != null) {
-                log.warn("Spar price run {}: limit reached on the last article: {}", context.runId(), limit);
+                log.warn("Spar price run {}: limit reached on the last article: {}", runContext.runId(), limit);
             }
         }
         return null;
     }
 
-    private String limitReached(boolean rateLimited, FetchProgress progress) {
+    private String limitReached(boolean rateLimited, FetchProgress fetchProgress) {
         if (rateLimited) {
             return "Spar answered 429 Too Many Requests";
         }
-        if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
-            return "x-remaining-requests " + progress.minRemaining + " is below the floor of "
-                    + properties.remainingRequestsFloor();
+        if (fetchProgress.minRemaining != null
+                && fetchProgress.minRemaining < sparIngestionProperties.remainingRequestsFloor()) {
+            return "x-remaining-requests " + fetchProgress.minRemaining + " is below the floor of "
+                    + sparIngestionProperties.remainingRequestsFloor();
         }
         return null;
     }
 
     /** Returns true when Spar answered 429 Too Many Requests. */
-    private boolean fetchOne(RunContext context, ListingDto listing, FetchProgress progress) {
-        String articleId = listing.externalId();
+    private boolean fetchOne(RunContext runContext, ListingDto listingDto, FetchProgress fetchProgress) {
+        String articleId = listingDto.externalId();
         try {
-            SparPriceResponse response = source.fetch(articleId, context.outletCode());
-            progress.observeRemaining(response.remainingRequests());
+            SparPriceResponse sparPriceResponse = sparPriceSource.fetch(articleId, runContext.outletCode());
+            fetchProgress.observeRemaining(sparPriceResponse.remainingRequests());
             Instant fetchedAt = clock.instant();
-            PriceObservationDto observation = switch (response) {
-                case SparPriceResponse.Priced priced -> {
-                    progress.warnings += priced.price().warnings().size();
-                    yield priced.price().toPriceObservationDto(listing.retailerProductId(), context.outletId(),
-                            context.observedOn(), fetchedAt, context.runId());
+            PriceObservationDto priceObservationDto = switch (sparPriceResponse) {
+                case SparPriceResponse.Priced sparPriceResponsePriced -> {
+                    fetchProgress.warnings += sparPriceResponsePriced.price().warnings().size();
+                    yield sparPriceResponsePriced.price().toPriceObservationDto(listingDto.retailerProductId(),
+                            runContext.outletId(), runContext.observedOn(), fetchedAt, runContext.runId());
                 }
-                case SparPriceResponse.NoPrice noPrice -> PriceObservationDto.unavailable(listing.retailerProductId(),
-                        context.outletId(), context.observedOn(), fetchedAt, context.runId());
+                case SparPriceResponse.NoPrice sparPriceResponseNoPrice ->
+                        PriceObservationDto.unavailable(listingDto.retailerProductId(), runContext.outletId(),
+                                runContext.observedOn(), fetchedAt, runContext.runId());
             };
-            progress.observations.add(observation);
+            fetchProgress.priceObservationDtos.add(priceObservationDto);
         } catch (SparPriceFetchException e) {
-            progress.observeRemaining(e.remainingRequests());
-            skip(context, articleId, progress, e);
+            fetchProgress.observeRemaining(e.remainingRequests());
+            skip(runContext, articleId, fetchProgress, e);
             return Integer.valueOf(429).equals(e.httpStatus());
         } catch (SparPriceParseException e) {
-            progress.observeRemaining(e.remainingRequests());
-            skip(context, articleId, progress, e);
+            fetchProgress.observeRemaining(e.remainingRequests());
+            skip(runContext, articleId, fetchProgress, e);
         } catch (RuntimeException e) {
-            skip(context, articleId, progress, e);
+            skip(runContext, articleId, fetchProgress, e);
         }
         return false;
     }
 
-    private static void skip(RunContext context, String articleId, FetchProgress progress, RuntimeException e) {
-        progress.failed++;
-        log.warn("Spar price run {}: article {} skipped: {}", context.runId(), articleId, e.getMessage());
+    private static void skip(RunContext runContext, String articleId, FetchProgress fetchProgress, RuntimeException e) {
+        fetchProgress.failed++;
+        log.warn("Spar price run {}: article {} skipped: {}", runContext.runId(), articleId, e.getMessage());
     }
 }

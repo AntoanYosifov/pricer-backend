@@ -63,10 +63,10 @@ class SparPriceFetchServiceTest {
         assertThat(progress.failed).isEqualTo(1);
         assertThat(progress.warnings).isEqualTo(2);
         assertThat(progress.minRemaining).isEqualTo(80);
-        assertThat(progress.observations).extracting(PriceObservationDto::status)
+        assertThat(progress.priceObservationDtos).extracting(PriceObservationDto::status)
                 .containsExactly(PriceObservationStatus.OK, PriceObservationStatus.UNAVAILABLE);
         for (int i = 0; i < 2; i++) {
-            PriceObservationDto observation = progress.observations.get(i);
+            PriceObservationDto observation = progress.priceObservationDtos.get(i);
             assertThat(observation.retailerProductId()).isEqualTo(context.listings().get(i).retailerProductId());
             assertThat(observation.outletId()).isEqualTo(context.outletId());
             assertThat(observation.ingestionRunId()).isEqualTo(context.runId());
@@ -84,7 +84,7 @@ class SparPriceFetchServiceTest {
         String stopReason = service(Duration.ZERO, 0).fetchAll(context("a", "b", "c"), progress);
 
         assertThat(stopReason).contains("2 of 3").contains("429");
-        assertThat(progress.observations).hasSize(1);
+        assertThat(progress.priceObservationDtos).hasSize(1);
         assertThat(progress.failed).isEqualTo(1);
         verify(source, never()).fetch("c", OUTLET);
     }
@@ -112,7 +112,7 @@ class SparPriceFetchServiceTest {
         new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0, 1), clock)
                 .fetchAll(context("a", "b"), progress);
 
-        assertThat(progress.observations).extracting(PriceObservationDto::fetchedAt)
+        assertThat(progress.priceObservationDtos).extracting(PriceObservationDto::fetchedAt)
                 .containsExactly(FETCHED_AT.plusSeconds(5), FETCHED_AT.plusSeconds(10));
     }
 
@@ -138,7 +138,7 @@ class SparPriceFetchServiceTest {
         when(source.fetch("b", OUTLET)).thenReturn(priced("1.70", null));
 
         assertThat(service(Duration.ZERO, 0).fetchAll(context("a", "b"), progress)).isNull();
-        assertThat(progress.observations).hasSize(1);
+        assertThat(progress.priceObservationDtos).hasSize(1);
         assertThat(progress.minRemaining).isNull();
     }
 
@@ -150,7 +150,7 @@ class SparPriceFetchServiceTest {
         String stopReason = service(Duration.ZERO, 50).fetchAll(context("a", "b", "c"), progress);
 
         assertThat(stopReason).contains("2 of 3").contains("49").contains("50");
-        assertThat(progress.observations).hasSize(2);
+        assertThat(progress.priceObservationDtos).hasSize(2);
         verify(source, never()).fetch("c", OUTLET);
     }
 
@@ -162,7 +162,7 @@ class SparPriceFetchServiceTest {
         List<ILoggingEvent> events = logged(() ->
                 assertThat(service(Duration.ZERO, 50).fetchAll(context("a", "b"), progress)).isNull());
 
-        assertThat(progress.observations).hasSize(2);
+        assertThat(progress.priceObservationDtos).hasSize(2);
         assertThat(events).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage()).contains("last").contains("49").contains("50");
@@ -190,7 +190,7 @@ class SparPriceFetchServiceTest {
 
         assertTimeoutPreemptively(Duration.ofSeconds(5),
                 () -> service(Duration.ofHours(1), 0).fetchAll(context("only"), progress));
-        assertThat(progress.observations).hasSize(1);
+        assertThat(progress.priceObservationDtos).hasSize(1);
     }
 
     @Test
@@ -204,7 +204,7 @@ class SparPriceFetchServiceTest {
                 .isInstanceOf(InterruptedException.class);
 
         assertThat(progress.seen).isEqualTo(1);
-        assertThat(progress.observations).hasSize(1);
+        assertThat(progress.priceObservationDtos).hasSize(1);
         verify(source, never()).fetch("b", OUTLET);
     }
 

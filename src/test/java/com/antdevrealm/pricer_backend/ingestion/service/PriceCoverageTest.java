@@ -52,7 +52,7 @@ class PriceCoverageTest {
         progress.failed = 1;
         Stream.of(PriceObservationStatus.OK, PriceObservationStatus.UNAVAILABLE, PriceObservationStatus.OK,
                 PriceObservationStatus.UNAVAILABLE, PriceObservationStatus.OK, PriceObservationStatus.OK)
-                .map(PriceCoverageTest::observation).forEach(progress.observations::add);
+                .map(PriceCoverageTest::observation).forEach(progress.priceObservationDtos::add);
 
         assertThat(PriceCoverage.of(context, progress)).isEqualTo(new PriceCoverage(7, 4, 2, 1));
     }

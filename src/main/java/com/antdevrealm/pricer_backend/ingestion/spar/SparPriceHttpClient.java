@@ -25,18 +25,18 @@ public class SparPriceHttpClient {
     private final RestClient restClient;
     private final String priceUrl;
 
-    public SparPriceHttpClient(RestClient.Builder builder, SparApiProperties properties) {
-        this.priceUrl = properties.priceUrl();
+    public SparPriceHttpClient(RestClient.Builder builder, SparApiProperties sparApiProperties) {
+        this.priceUrl = sparApiProperties.priceUrl();
 
         HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(properties.connectTimeout())
+                .connectTimeout(sparApiProperties.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(properties.readTimeout());
+        requestFactory.setReadTimeout(sparApiProperties.readTimeout());
 
         this.restClient = builder.clone()
                 .requestFactory(requestFactory)
-                .defaultHeader(HttpHeaders.USER_AGENT, properties.userAgent())
+                .defaultHeader(HttpHeaders.USER_AGENT, sparApiProperties.userAgent())
                 .build();
     }
 
