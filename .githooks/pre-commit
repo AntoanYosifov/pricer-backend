@@ -1,8 +1,10 @@
 #!/bin/sh
-# Block the commit if the staged changes contain a secret.
+# Block the commit if it changes a migration that main already has, or if it contains a secret.
 # Activate once per clone: git config core.hooksPath .githooks
 
 set -eu
+
+.githooks/check-applied-migrations.sh --cached --merge-base origin/main
 
 if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: gitleaks is not installed. Run: brew install gitleaks" >&2
