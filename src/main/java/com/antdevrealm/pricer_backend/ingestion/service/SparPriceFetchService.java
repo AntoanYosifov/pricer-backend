@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 
+/** Waits between requests. Never call it inside a transaction: it would hold a database connection for the whole run. */
 @Service
 class SparPriceFetchService {
 
@@ -28,58 +29,64 @@ class SparPriceFetchService {
         this.clock = clock;
     }
 
-    /** Returns why it stopped early, or null when every listing was tried. */
-    String fetchAll(RunContext context, RunState state) throws InterruptedException {
+    /**
+     * Adds every price and count to {@code progress} as it goes.
+     *
+     * @return the stop rule that was hit, even on the last listing, or null when none was
+     */
+    String fetchAll(RunContext context, FetchProgress progress) throws InterruptedException {
         for (ListingDto listing : context.listings()) {
-            if (state.seen > 0) {
+            if (progress.seen > 0) {
                 Thread.sleep(properties.requestDelay());
             }
-            state.seen++;
-            fetchOne(context, listing, state);
+            progress.seen++;
+            boolean rateLimited = fetchOne(context, listing, progress);
 
-            if (state.rateLimited) {
-                return "stopped after " + state.seen + " of " + context.listings().size()
+            if (rateLimited) {
+                return "stopped after " + progress.seen + " of " + context.listings().size()
                         + " articles: Spar answered 429 Too Many Requests";
             }
-            if (state.minRemaining != null && state.minRemaining < properties.remainingRequestsFloor()) {
-                return "stopped after " + state.seen + " of " + context.listings().size()
-                        + " articles: x-remaining-requests " + state.minRemaining
+            if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
+                return "stopped after " + progress.seen + " of " + context.listings().size()
+                        + " articles: x-remaining-requests " + progress.minRemaining
                         + " is below the floor of " + properties.remainingRequestsFloor();
             }
         }
         return null;
     }
 
-    private void fetchOne(RunContext context, ListingDto listing, RunState state) {
+    /** Returns true when Spar answered 429 Too Many Requests. */
+    private boolean fetchOne(RunContext context, ListingDto listing, FetchProgress progress) {
         String articleId = listing.externalId();
         try {
             SparPriceResponse response = source.fetch(articleId, context.outletCode());
-            state.observeRemaining(response.remainingRequests());
+            progress.observeRemaining(response.remainingRequests());
             Instant fetchedAt = clock.instant();
             PriceObservationDto observation = switch (response) {
                 case SparPriceResponse.Priced priced -> {
-                    state.warnings += priced.price().warnings().size();
+                    progress.warnings += priced.price().warnings().size();
                     yield priced.price().toPriceObservationDto(listing.retailerProductId(), context.outletId(),
                             context.observedOn(), fetchedAt, context.runId());
                 }
                 case SparPriceResponse.NoPrice noPrice -> PriceObservationDto.unavailable(listing.retailerProductId(),
                         context.outletId(), context.observedOn(), fetchedAt, context.runId());
             };
-            state.observations.add(observation);
+            progress.observations.add(observation);
         } catch (SparPriceFetchException e) {
-            state.observeRemaining(e.remainingRequests());
-            state.rateLimited = Integer.valueOf(429).equals(e.httpStatus());
-            skip(context, articleId, state, e);
+            progress.observeRemaining(e.remainingRequests());
+            skip(context, articleId, progress, e);
+            return Integer.valueOf(429).equals(e.httpStatus());
         } catch (SparPriceParseException e) {
-            state.observeRemaining(e.remainingRequests());
-            skip(context, articleId, state, e);
+            progress.observeRemaining(e.remainingRequests());
+            skip(context, articleId, progress, e);
         } catch (RuntimeException e) {
-            skip(context, articleId, state, e);
+            skip(context, articleId, progress, e);
         }
+        return false;
     }
 
-    private static void skip(RunContext context, String articleId, RunState state, RuntimeException e) {
-        state.failed++;
+    private static void skip(RunContext context, String articleId, FetchProgress progress, RuntimeException e) {
+        progress.failed++;
         log.warn("Spar price run {}: article {} skipped: {}", context.runId(), articleId, e.getMessage());
     }
 }

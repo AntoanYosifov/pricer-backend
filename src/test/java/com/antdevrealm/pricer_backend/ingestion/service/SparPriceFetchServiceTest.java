@@ -37,7 +37,7 @@ class SparPriceFetchServiceTest {
     private static final LocalDate RUN_DAY = LocalDate.of(2026, 12, 13);
 
     private final SparPriceSource source = mock(SparPriceSource.class);
-    private final RunState state = new RunState();
+    private final FetchProgress progress = new FetchProgress();
 
     @Test
     void sortsEveryAnswerIntoAPriceAnUnavailableRowOrAFailure() throws InterruptedException {
@@ -46,17 +46,17 @@ class SparPriceFetchServiceTest {
         when(source.fetch("broken", OUTLET)).thenThrow(new IllegalStateException("boom"));
         RunContext context = context("priced", "none", "broken");
 
-        String stopReason = service(Duration.ZERO, 0).fetchAll(context, state);
+        String stopReason = service(Duration.ZERO, 0).fetchAll(context, progress);
 
         assertThat(stopReason).isNull();
-        assertThat(state.seen).isEqualTo(3);
-        assertThat(state.failed).isEqualTo(1);
-        assertThat(state.warnings).isEqualTo(2);
-        assertThat(state.minRemaining).isEqualTo(80);
-        assertThat(state.observations).extracting(PriceObservationDto::status)
+        assertThat(progress.seen).isEqualTo(3);
+        assertThat(progress.failed).isEqualTo(1);
+        assertThat(progress.warnings).isEqualTo(2);
+        assertThat(progress.minRemaining).isEqualTo(80);
+        assertThat(progress.observations).extracting(PriceObservationDto::status)
                 .containsExactly(PriceObservationStatus.OK, PriceObservationStatus.UNAVAILABLE);
         for (int i = 0; i < 2; i++) {
-            PriceObservationDto observation = state.observations.get(i);
+            PriceObservationDto observation = progress.observations.get(i);
             assertThat(observation.retailerProductId()).isEqualTo(context.listings().get(i).retailerProductId());
             assertThat(observation.outletId()).isEqualTo(context.outletId());
             assertThat(observation.ingestionRunId()).isEqualTo(context.runId());
@@ -71,11 +71,11 @@ class SparPriceFetchServiceTest {
         SparPriceFetchException tooManyRequests = failedRequest(429);
         when(source.fetch("b", OUTLET)).thenThrow(tooManyRequests);
 
-        String stopReason = service(Duration.ZERO, 0).fetchAll(context("a", "b", "c"), state);
+        String stopReason = service(Duration.ZERO, 0).fetchAll(context("a", "b", "c"), progress);
 
         assertThat(stopReason).contains("2 of 3").contains("429");
-        assertThat(state.observations).hasSize(1);
-        assertThat(state.failed).isEqualTo(1);
+        assertThat(progress.observations).hasSize(1);
+        assertThat(progress.failed).isEqualTo(1);
         verify(source, never()).fetch("c", OUTLET);
     }
 
@@ -85,9 +85,9 @@ class SparPriceFetchServiceTest {
         when(source.fetch("a", OUTLET)).thenThrow(unavailable);
         when(source.fetch("b", OUTLET)).thenReturn(priced("1.70", null));
 
-        assertThat(service(Duration.ZERO, 0).fetchAll(context("a", "b"), state)).isNull();
-        assertThat(state.observations).hasSize(1);
-        assertThat(state.minRemaining).isNull();
+        assertThat(service(Duration.ZERO, 0).fetchAll(context("a", "b"), progress)).isNull();
+        assertThat(progress.observations).hasSize(1);
+        assertThat(progress.minRemaining).isNull();
     }
 
     @Test
@@ -95,10 +95,10 @@ class SparPriceFetchServiceTest {
         when(source.fetch("a", OUTLET)).thenReturn(priced("1.70", 50));
         when(source.fetch("b", OUTLET)).thenReturn(priced("1.80", 49));
 
-        String stopReason = service(Duration.ZERO, 50).fetchAll(context("a", "b", "c"), state);
+        String stopReason = service(Duration.ZERO, 50).fetchAll(context("a", "b", "c"), progress);
 
         assertThat(stopReason).contains("2 of 3").contains("49").contains("50");
-        assertThat(state.observations).hasSize(2);
+        assertThat(progress.observations).hasSize(2);
         verify(source, never()).fetch("c", OUTLET);
     }
 
@@ -107,8 +107,8 @@ class SparPriceFetchServiceTest {
         when(source.fetch("only", OUTLET)).thenReturn(priced("1.70", 90));
 
         assertTimeoutPreemptively(Duration.ofSeconds(5),
-                () -> service(Duration.ofHours(1), 0).fetchAll(context("only"), state));
-        assertThat(state.observations).hasSize(1);
+                () -> service(Duration.ofHours(1), 0).fetchAll(context("only"), progress));
+        assertThat(progress.observations).hasSize(1);
     }
 
     @Test
@@ -118,11 +118,11 @@ class SparPriceFetchServiceTest {
             return priced("1.70", 90);
         });
 
-        assertThatThrownBy(() -> service(Duration.ofHours(1), 0).fetchAll(context("a", "b"), state))
+        assertThatThrownBy(() -> service(Duration.ofHours(1), 0).fetchAll(context("a", "b"), progress))
                 .isInstanceOf(InterruptedException.class);
 
-        assertThat(state.seen).isEqualTo(1);
-        assertThat(state.observations).hasSize(1);
+        assertThat(progress.seen).isEqualTo(1);
+        assertThat(progress.observations).hasSize(1);
         verify(source, never()).fetch("b", OUTLET);
     }
 

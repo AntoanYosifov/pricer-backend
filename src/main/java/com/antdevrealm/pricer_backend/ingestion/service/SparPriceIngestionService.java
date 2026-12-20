@@ -47,12 +47,12 @@ public class SparPriceIngestionService {
     private final HeartbeatClient heartbeat;
     private final Clock clock;
 
-    public SparPriceIngestionService(SparPriceFetchService fetchService, PriceObservationWriter writer,
-                                     RetailerRepository retailerRepo, OutletRepository outletRepo,
-                                     RetailerProductRepository retailerProductRepo,
-                                     IngestionRunRepository ingestionRunRepo,
-                                     PlatformTransactionManager transactionManager, HeartbeatClient heartbeat,
-                                     Clock clock) {
+    SparPriceIngestionService(SparPriceFetchService fetchService, PriceObservationWriter writer,
+                              RetailerRepository retailerRepo, OutletRepository outletRepo,
+                              RetailerProductRepository retailerProductRepo,
+                              IngestionRunRepository ingestionRunRepo,
+                              PlatformTransactionManager transactionManager, HeartbeatClient heartbeat,
+                              Clock clock) {
         this.fetchService = fetchService;
         this.writer = writer;
         this.retailerRepo = retailerRepo;
@@ -75,17 +75,17 @@ public class SparPriceIngestionService {
             throw e;
         }
 
-        RunState state = new RunState();
+        FetchProgress progress = new FetchProgress();
         RunResult result;
         try {
             RunContext context = tx.execute(status -> loadContext(started));
-            String stopReason = fetchService.fetchAll(context, state);
-            result = tx.execute(status -> finish(started.runId(), state, stopReason));
+            String stopReason = fetchService.fetchAll(context, progress);
+            result = tx.execute(status -> finish(started.runId(), progress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            recordFailure(started.runId(), state, e);
+            recordFailure(started.runId(), progress, e);
             // Types only: a database error's message can quote the rejected row, prices included.
             heartbeat.failed(started.runId(), null, FailureReason.typesOf(e).text());
             if (e instanceof Error error) {
@@ -119,13 +119,13 @@ public class SparPriceIngestionService {
                 started.observedOn());
     }
 
-    private RunResult finish(UUID runId, RunState state, String stopReason) {
-        int written = writer.write(state.observations);
-        IngestionRunEntity run = load(runId, state);
-        RunCounts counts = new RunCounts(state.seen, written, state.failed, state.warnings);
+    private RunResult finish(UUID runId, FetchProgress progress, String stopReason) {
+        int written = writer.write(progress.observations);
+        IngestionRunEntity run = load(runId, progress);
+        RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
         String failure = stopReason;
-        if (failure == null && state.seen > 0 && written == 0) {
-            failure = "no price observation written: " + state.seen + " seen, " + state.failed + " failed";
+        if (failure == null && progress.seen > 0 && written == 0) {
+            failure = "no price observation written: " + progress.seen + " seen, " + progress.failed + " failed";
         }
         if (failure == null) {
             run.succeed(clock.instant(), counts);
@@ -133,14 +133,14 @@ public class SparPriceIngestionService {
             run.fail(clock.instant(), new FailureReason(failure), counts);
         }
         log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, run.getStatus(), counts,
-                state.minRemaining);
+                progress.minRemaining);
         return new RunResult(written, failure);
     }
 
-    private void recordFailure(UUID runId, RunState state, Throwable cause) {
+    private void recordFailure(UUID runId, FetchProgress progress, Throwable cause) {
         try {
-            tx.executeWithoutResult(status -> load(runId, state).fail(clock.instant(), FailureReason.of(cause),
-                    new RunCounts(state.seen, null, state.failed, state.warnings)));
+            tx.executeWithoutResult(status -> load(runId, progress).fail(clock.instant(), FailureReason.of(cause),
+                    new RunCounts(progress.seen, null, progress.failed, progress.warnings)));
             log.error("Spar price run {} failed", runId, cause);
         } catch (Throwable recordingFailure) {
             recordingFailure.addSuppressed(cause);
@@ -149,11 +149,11 @@ public class SparPriceIngestionService {
         }
     }
 
-    private IngestionRunEntity load(UUID runId, RunState state) {
+    private IngestionRunEntity load(UUID runId, FetchProgress progress) {
         IngestionRunEntity run = ingestionRunRepo.findById(runId)
                 .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
-        if (state.minRemaining != null) {
-            run.observeRemainingRequests(state.minRemaining);
+        if (progress.minRemaining != null) {
+            run.observeRemainingRequests(progress.minRemaining);
         }
         return run;
     }
