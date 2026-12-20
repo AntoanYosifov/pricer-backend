@@ -20,8 +20,9 @@ behaviour doesn't; it gets main-session tests and the full suite.
 7. **PR text in chat.** Conventional Commits title, the repo's PR template filled in, `Closes #N`. Follow CLAUDE.md → *Working Style* for attribution and mentions (backticks around `@Annotation`).
 8. **Push** the feature branch, after the user approves the PR text. Never force.
 9. **Open the PR** per CLAUDE.md → *Working Style* (labels and milestone copied from the issue, assignee, no project), body via `--body-file` (a scratch file, never an inline heredoc: guard hooks read the whole command). If *Working Style* says the external reviewer needs a manual trigger, post it right after. Never merge.
-    Then start a background watch (a `gh` poll every ~20 s, run in the background) that ends when the reviewer is done or the PR
-    is no longer open, so the user never has to report back. CodeRabbit with nothing to say posts no review: it only edits its
+    Then start a background watch (a `gh` poll every ~20 s, run in the background) that ends on **any** outcome: the reviewer done or
+    skipped (CodeRabbit's review limit), a CI check failed, every check passed, or the PR closed. Never wait for two things
+    together. The user should never have to report back. CodeRabbit with nothing to say posts no review: it only edits its
     summary comment to "No actionable comments". Restart the watch after every push in step 10.
 10. **Review loop** (CodeRabbit, human reviewers): `receiving-code-review` for every comment. Per comment:
     - verify it. If it's unclear, probe with a throwaway test. A probe that goes green on the first run gets mutated (e.g. remove the annotation it relies on) and must go red,
