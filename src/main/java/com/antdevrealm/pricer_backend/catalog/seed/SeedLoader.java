@@ -1,10 +1,10 @@
 package com.antdevrealm.pricer_backend.catalog.seed;
 
-import com.antdevrealm.pricer_backend.catalog.model.CategoryEntity;
-import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
-import com.antdevrealm.pricer_backend.catalog.model.ProductEntity;
-import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
-import com.antdevrealm.pricer_backend.catalog.model.RetailerProductEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.CategoryEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.OutletEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.ProductEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.RetailerProductEntity;
 import com.antdevrealm.pricer_backend.catalog.repository.CategoryRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;

@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.model;
+package com.antdevrealm.pricer_backend.ingestion.value;
 
 public record RunCounts(Integer seen, Integer written, Integer failed, Integer warnings) {
 
@@ -11,7 +11,7 @@ public record RunCounts(Integer seen, Integer written, Integer failed, Integer w
         requireNonNegativeOrNull(warnings, "warnings");
     }
 
-    boolean isComplete() {
+    public boolean isComplete() {
         return seen != null && written != null && failed != null && warnings != null;
     }
 

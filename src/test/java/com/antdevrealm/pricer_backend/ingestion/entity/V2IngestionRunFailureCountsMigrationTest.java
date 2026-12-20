@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.model;
+package com.antdevrealm.pricer_backend.ingestion.entity;
 
 import com.antdevrealm.pricer_backend.IntegrationTest;
 import jakarta.persistence.EntityManager;

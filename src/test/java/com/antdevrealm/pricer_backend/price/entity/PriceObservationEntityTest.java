@@ -1,15 +1,16 @@
-package com.antdevrealm.pricer_backend.price.model;
+package com.antdevrealm.pricer_backend.price.entity;
 
 import com.antdevrealm.pricer_backend.EntityMappingAssertions;
 import com.antdevrealm.pricer_backend.IntegrationTest;
-import com.antdevrealm.pricer_backend.catalog.model.CategoryEntity;
-import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
-import com.antdevrealm.pricer_backend.catalog.model.ProductEntity;
-import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
-import com.antdevrealm.pricer_backend.catalog.model.RetailerProductEntity;
-import com.antdevrealm.pricer_backend.catalog.model.UnitType;
-import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunEntity;
-import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunKind;
+import com.antdevrealm.pricer_backend.catalog.entity.CategoryEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.OutletEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.ProductEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.RetailerProductEntity;
+import com.antdevrealm.pricer_backend.catalog.enums.UnitType;
+import com.antdevrealm.pricer_backend.ingestion.entity.IngestionRunEntity;
+import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunKind;
+import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import org.hibernate.Hibernate;

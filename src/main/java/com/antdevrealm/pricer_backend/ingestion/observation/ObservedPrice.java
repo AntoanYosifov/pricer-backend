@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
-import com.antdevrealm.pricer_backend.price.model.PriceObservationStatus;
+import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;

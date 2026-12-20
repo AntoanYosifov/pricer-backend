@@ -1,6 +1,10 @@
-package com.antdevrealm.pricer_backend.ingestion.model;
+package com.antdevrealm.pricer_backend.ingestion.entity;
 
-import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.RetailerEntity;
+import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunKind;
+import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunStatus;
+import com.antdevrealm.pricer_backend.ingestion.value.FailureReason;
+import com.antdevrealm.pricer_backend.ingestion.value.RunCounts;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

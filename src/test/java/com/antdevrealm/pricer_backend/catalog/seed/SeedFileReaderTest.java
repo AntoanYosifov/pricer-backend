@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.catalog.seed;
 
-import com.antdevrealm.pricer_backend.catalog.model.UnitType;
+import com.antdevrealm.pricer_backend.catalog.enums.UnitType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

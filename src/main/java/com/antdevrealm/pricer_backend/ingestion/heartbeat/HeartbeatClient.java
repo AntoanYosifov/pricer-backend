@@ -1,7 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.heartbeat;
 
-import com.antdevrealm.pricer_backend.ingestion.model.FailureReason;
-import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunStatus;
+import com.antdevrealm.pricer_backend.ingestion.value.FailureReason;
+import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatusCode;

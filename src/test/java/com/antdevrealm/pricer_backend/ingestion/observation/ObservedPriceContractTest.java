@@ -1,6 +1,6 @@
 package com.antdevrealm.pricer_backend.ingestion.observation;
 
-import com.antdevrealm.pricer_backend.price.model.PriceObservationStatus;
+import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

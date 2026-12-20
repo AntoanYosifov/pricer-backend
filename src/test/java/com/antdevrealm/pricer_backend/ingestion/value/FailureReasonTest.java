@@ -1,4 +1,4 @@
-package com.antdevrealm.pricer_backend.ingestion.model;
+package com.antdevrealm.pricer_backend.ingestion.value;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

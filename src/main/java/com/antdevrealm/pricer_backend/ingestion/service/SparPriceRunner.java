@@ -1,16 +1,16 @@
 package com.antdevrealm.pricer_backend.ingestion.service;
 
-import com.antdevrealm.pricer_backend.catalog.model.OutletEntity;
-import com.antdevrealm.pricer_backend.catalog.model.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.OutletEntity;
+import com.antdevrealm.pricer_backend.catalog.entity.RetailerEntity;
 import com.antdevrealm.pricer_backend.catalog.repository.Listing;
 import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
 import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
-import com.antdevrealm.pricer_backend.ingestion.model.FailureReason;
-import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunEntity;
-import com.antdevrealm.pricer_backend.ingestion.model.IngestionRunKind;
-import com.antdevrealm.pricer_backend.ingestion.model.RunCounts;
+import com.antdevrealm.pricer_backend.ingestion.value.FailureReason;
+import com.antdevrealm.pricer_backend.ingestion.entity.IngestionRunEntity;
+import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunKind;
+import com.antdevrealm.pricer_backend.ingestion.value.RunCounts;
 import com.antdevrealm.pricer_backend.ingestion.observation.ObservedPrice;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
