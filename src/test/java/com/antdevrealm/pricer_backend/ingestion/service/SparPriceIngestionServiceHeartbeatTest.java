@@ -35,6 +35,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import static com.antdevrealm.pricer_backend.ingestion.service.SparPriceResponses.priced;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.ok;
@@ -55,6 +56,8 @@ import static org.mockito.Mockito.when;
 @IntegrationTest
 class SparPriceIngestionServiceHeartbeatTest {
 
+    // Low on purpose: most tests here mix outcomes and are not about the drop check.
+    private static final int MIN_PRICED_PERCENT = 1;
     private static final String CHECK = "/check";
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T05:30:00Z"), ZoneId.of("Europe/Vienna"));
 
@@ -84,7 +87,7 @@ class SparPriceIngestionServiceHeartbeatTest {
                     retailer, product, articleId);
         }
         when(source.fetch(anyString(), anyString()))
-                .thenAnswer(call -> new SparPriceResponse.NoPrice(call.getArgument(0), 900));
+                .thenAnswer(call -> priced("1.70", 900));
         answer(ok());
     }
 
@@ -107,7 +110,8 @@ class SparPriceIngestionServiceHeartbeatTest {
     }
 
     private SparPriceIngestionService runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
-        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, floor), CLOCK),
+        SparIngestionProperties properties = new SparIngestionProperties(Duration.ZERO, floor, MIN_PRICED_PERCENT);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, properties, CLOCK), properties,
                 writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
                 heartbeat, CLOCK);
     }
@@ -147,7 +151,7 @@ class SparPriceIngestionServiceHeartbeatTest {
         doAnswer(call -> order.add("start")).when(heartbeat).started();
         when(source.fetch(anyString(), anyString())).thenAnswer(call -> {
             order.add(TransactionSynchronizationManager.isActualTransactionActive() ? "fetch in a transaction" : "fetch");
-            return new SparPriceResponse.NoPrice(call.getArgument(0), 900);
+            return priced("1.70", 900);
         });
         doAnswer(call -> {
             order.add("success");
@@ -171,7 +175,8 @@ class SparPriceIngestionServiceHeartbeatTest {
         assertThat(pings()).containsExactlyInAnyOrder(
                 CHECK + "/start status=RUNNING",
                 CHECK + "/fail status=FAILED run_id=" + runId
-                        + " items_written=0 reason=no price observation written: 2 seen, 2 failed");
+                        + " items_written=0 reason=only 0 of 2 listings priced,"
+                        + " below the minimum of 1%: 0 unavailable, 2 failed");
     }
 
     @Test

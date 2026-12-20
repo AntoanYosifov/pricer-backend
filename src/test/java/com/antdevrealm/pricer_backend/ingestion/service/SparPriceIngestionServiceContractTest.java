@@ -77,6 +77,8 @@ import static org.mockito.Mockito.when;
 @IntegrationTest
 class SparPriceIngestionServiceContractTest {
 
+    // Low on purpose: most tests here mix outcomes and are not about the drop check.
+    private static final int MIN_PRICED_PERCENT = 1;
     private static final String ROUTE = "/ecom/pw/v1/price/v2/store/at";
     private static final String OUTLET = "8999";
     private static final String A1 = "1000001";
@@ -143,7 +145,8 @@ class SparPriceIngestionServiceContractTest {
     }
 
     private SparPriceIngestionService runnerOver(SparPriceSource source, PriceObservationWriter w, Duration delay, int floor) {
-        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(delay, floor), CLOCK),
+        SparIngestionProperties properties = new SparIngestionProperties(delay, floor, MIN_PRICED_PERCENT);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, properties, CLOCK), properties,
                 w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
                 heartbeat, CLOCK);
     }
@@ -243,7 +246,7 @@ class SparPriceIngestionServiceContractTest {
     @Test
     void runTimestampsComeFromTheInjectedClockAndNeverLeaveTheRunRunning() {
         for (String a : List.of(A1, A2, A3, A4)) {
-            stub(a, noPrice(900));
+            stub(a, priced(a, "1.59", 900));
         }
 
         UUID runId = runner(0).run();
@@ -304,7 +307,7 @@ class SparPriceIngestionServiceContractTest {
     }
 
     @Test
-    void aRunWhereEveryArticleHasNoPriceIsASuccessWithUnavailableRowsNotAFailure() {
+    void aRunWhereEveryArticleHasNoPriceFailsButKeepsItsUnavailableRows() {
         for (String a : List.of(A1, A2, A3, A4)) {
             stub(a, noPrice(900));
         }
@@ -312,11 +315,12 @@ class SparPriceIngestionServiceContractTest {
         UUID runId = runner(0).run();
 
         Map<String, Object> run = runRow(runId);
-        assertThat(run.get("status")).isEqualTo("SUCCESS");
+        assertThat(run.get("status")).isEqualTo("FAILED");
         assertThat(run.get("items_seen")).isEqualTo(4);
         assertThat(run.get("items_written")).isEqualTo(4);
         assertThat(run.get("items_failed")).isEqualTo(0);
-        assertThat(run.get("error")).isNull();
+        assertThat((String) run.get("error")).contains("only 0 of 4").contains("4 unavailable, 0 failed");
+        assertThat(observationCount()).isEqualTo(4);
     }
 
     @Test
@@ -357,7 +361,7 @@ class SparPriceIngestionServiceContractTest {
         assertThat(row.get("ingestion_run_id")).isEqualTo(first);
         assertThat(observationCount()).isEqualTo(4);
         Map<String, Object> run = runRow(second);
-        assertThat(run.get("status")).isEqualTo("SUCCESS");
+        assertThat(run.get("status")).isEqualTo("FAILED");
         assertThat(run.get("items_written")).isEqualTo(3);
     }
 
@@ -379,7 +383,7 @@ class SparPriceIngestionServiceContractTest {
         assertThat(run.get("status")).isEqualTo("FAILED");
         assertThat(run.get("items_written")).isEqualTo(0);
         assertThat(run.get("items_failed")).isEqualTo(0);
-        assertThat((String) run.get("error")).contains("4 seen, 0 failed");
+        assertThat((String) run.get("error")).contains("4 unavailable, 0 failed");
     }
 
     @Test
@@ -416,7 +420,7 @@ class SparPriceIngestionServiceContractTest {
         assertThat((BigDecimal) row.get("price")).isEqualByComparingTo("1.59");
         assertThat(row.get("ingestion_run_id")).isEqualTo(first);
         assertThat(runRow(second).get("items_failed")).isEqualTo(1);
-        assertThat(runRow(second).get("status")).isEqualTo("SUCCESS");
+        assertThat(runRow(second).get("status")).isEqualTo("FAILED");
     }
 
     @Test
@@ -451,7 +455,7 @@ class SparPriceIngestionServiceContractTest {
             if (article.equals(A2)) {
                 throw new IllegalStateException("surprise from the adapter");
             }
-            return new SparPriceResponse.NoPrice(article, 900);
+            return SparPriceResponses.priced("1.59", 900);
         });
 
         UUID runId = runnerOver(source, writer, Duration.ZERO, 0).run();
@@ -506,7 +510,7 @@ class SparPriceIngestionServiceContractTest {
     @Test
     void writerReportingZeroRowsFailsTheRunEvenWhenNoArticleFailed() {
         for (String a : List.of(A1, A2, A3, A4)) {
-            stub(a, noPrice(900));
+            stub(a, priced(a, "1.59", 900));
         }
         PriceObservationWriter fake = mock(PriceObservationWriter.class);
         when(fake.write(anyList())).thenReturn(0);
@@ -515,7 +519,7 @@ class SparPriceIngestionServiceContractTest {
 
         Map<String, Object> run = runRow(runId);
         assertThat(run.get("status")).isEqualTo("FAILED");
-        assertThat(run.get("error")).isNotNull();
+        assertThat((String) run.get("error")).contains("no price observation written");
         assertThat(run.get("items_seen")).isEqualTo(4);
         assertThat(run.get("items_written")).isEqualTo(0);
         assertThat(run.get("items_failed")).isEqualTo(0);
@@ -713,7 +717,8 @@ class SparPriceIngestionServiceContractTest {
             clock.advance(Duration.ofHours(1));
             return new SparPriceResponse.NoPrice(inv.getArgument(0), 900);
         });
-        SparPriceIngestionService runner = new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), clock),
+        SparIngestionProperties properties = new SparIngestionProperties(Duration.ZERO, 0, MIN_PRICED_PERCENT);
+        SparPriceIngestionService runner = new SparPriceIngestionService(new SparPriceFetchService(source, properties, clock), properties,
                 writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
                 mock(HeartbeatClient.class), clock);
 
@@ -758,7 +763,7 @@ class SparPriceIngestionServiceContractTest {
     @Test
     void aReadingEqualToTheFloorIsNotBelowIt() {
         for (String a : List.of(A1, A2, A3, A4)) {
-            stub(a, noPrice(500));
+            stub(a, priced(a, "1.59", 500));
         }
 
         UUID runId = runner(500).run();

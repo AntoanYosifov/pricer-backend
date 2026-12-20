@@ -106,10 +106,15 @@ class SparPriceIngestionServiceTest {
     }
 
     private SparPriceIngestionService runner(int floor, PriceObservationWriter writer) {
+        return runner(floor, writer, 1);
+    }
+
+    private SparPriceIngestionService runner(int floor, PriceObservationWriter writer, int minPricedPercent) {
         SparApiProperties api = new SparApiProperties(spar.baseUrl() + ROUTE, "pricer-test", Duration.ofSeconds(1), Duration.ofSeconds(1));
         SparPriceSource source = new SparPriceSource(new SparPriceHttpClient(RestClient.builder(), api),
                 new RawPayloadArchive(archiveRoot), new SparPriceParser(), CLOCK);
-        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, floor), CLOCK),
+        SparIngestionProperties properties = new SparIngestionProperties(Duration.ZERO, floor, minPricedPercent);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, properties, CLOCK), properties,
                 writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
                 mock(HeartbeatClient.class), CLOCK);
     }
@@ -224,7 +229,7 @@ class SparPriceIngestionServiceTest {
 
         Map<String, Object> run = runRow(runId);
         assertThat(run.get("status")).isEqualTo("FAILED");
-        assertThat((String) run.get("error")).contains("4 seen, 4 failed");
+        assertThat((String) run.get("error")).contains("only 0 of 4 listings priced").contains("0 unavailable, 4 failed");
         assertThat(run.get("items_seen")).isEqualTo(4);
         assertThat(run.get("items_written")).isEqualTo(0);
         assertThat(run.get("items_failed")).isEqualTo(4);
@@ -267,6 +272,23 @@ class SparPriceIngestionServiceTest {
     }
 
     @Test
+    void runWithTooFewPricesFailsWithTheCountsAndKeepsItsRows() {
+        stub(GARBAGE, price("price-butter-2020001016297.json", 900));
+        stub(BUTTER, price("price-butter-2020001016297.json", 900));
+        stub(WATER, aResponse().withStatus(500));
+        stub(BANANAS, noPrice(880));
+
+        Map<String, Object> passed = runRow(runner(0, writer, 25).run());
+        Map<String, Object> failed = runRow(runner(0, writer, 80).run());
+
+        assertThat(passed.get("status")).isEqualTo("SUCCESS");
+        assertThat(failed.get("status")).isEqualTo("FAILED");
+        assertThat((String) failed.get("error")).contains("80%").contains("1 unavailable");
+        assertThat(failed.get("items_written")).isEqualTo(observations().size());
+        assertThat(observations()).extracting(r -> r.get("ingestion_run_id")).containsOnly(failed.get("id"));
+    }
+
+    @Test
     void secondRunTheSameDayUpdatesTheRowsInsteadOfAddingNewOnes() {
         stubMixed();
         runner().run();
@@ -282,13 +304,14 @@ class SparPriceIngestionServiceTest {
     }
 
     @Test
-    void retailerWithoutListingsSucceedsWithZeroCounts() {
+    void retailerWithoutListingsFailsWithZeroCounts() {
         jdbc.execute("DELETE FROM retailer_product");
 
         UUID runId = runner().run();
 
         Map<String, Object> run = runRow(runId);
-        assertThat(run.get("status")).isEqualTo("SUCCESS");
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat(run.get("error")).isEqualTo("no listings to fetch");
         assertThat(run.get("items_seen")).isEqualTo(0);
         assertThat(run.get("items_written")).isEqualTo(0);
         assertThat(spar.getAllServeEvents()).isEmpty();

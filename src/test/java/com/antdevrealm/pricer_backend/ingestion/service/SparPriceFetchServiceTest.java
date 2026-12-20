@@ -9,7 +9,6 @@ import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
-import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
 import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -18,7 +17,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import static com.antdevrealm.pricer_backend.ingestion.service.SparPriceResponses.priced;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -110,7 +109,7 @@ class SparPriceFetchServiceTest {
             return priced("1.70", 90);
         });
 
-        new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), clock)
+        new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0, 1), clock)
                 .fetchAll(context("a", "b"), progress);
 
         assertThat(progress.observations).extracting(PriceObservationDto::fetchedAt)
@@ -188,7 +187,7 @@ class SparPriceFetchServiceTest {
     }
 
     private SparPriceFetchService service(Duration delay, int floor) {
-        return new SparPriceFetchService(source, new SparIngestionProperties(delay, floor), CLOCK);
+        return new SparPriceFetchService(source, new SparIngestionProperties(delay, floor, 1), CLOCK);
     }
 
     private static RunContext context(String... articleIds) {
@@ -201,11 +200,5 @@ class SparPriceFetchServiceTest {
         when(failure.httpStatus()).thenReturn(httpStatus);
         when(failure.remainingRequests()).thenReturn(null);
         return failure;
-    }
-
-    private static SparPriceResponse priced(String price, Integer remaining, String... warnings) {
-        BigDecimal amount = new BigDecimal(price);
-        return new SparPriceResponse.Priced(new SparPriceDto("x", amount, amount, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, List.of(warnings)), remaining);
     }
 }
