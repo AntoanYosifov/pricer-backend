@@ -131,6 +131,7 @@ public class SparPriceIngestionService {
         if (failure == null) {
             failure = PriceCoverage.of(context, progress).shortfall(properties.minPricedPercent());
         }
+        // Enough prices were fetched, so zero rows means the write itself went wrong.
         if (failure == null && written == 0) {
             failure = "no price observation written: " + progress.seen + " seen, " + progress.failed + " failed";
         }
