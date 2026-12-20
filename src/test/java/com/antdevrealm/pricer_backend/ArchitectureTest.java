@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.annotatedWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
@@ -67,9 +69,11 @@ class ArchitectureTest {
     @Test
     void sparAdapterDoesNotTouchTheDatabase() {
         noClasses().that().resideInAPackage(ROOT + ".ingestion.spar..")
-                .should().dependOnClassesThat().resideInAnyPackage(
+                .should().dependOnClassesThat(resideInAnyPackage(
                         "jakarta.persistence..", "org.hibernate..", "org.springframework.data..",
                         "org.springframework.jdbc..")
+                        .or(assignableTo(Repository.class))
+                        .or(annotatedWith(org.springframework.stereotype.Repository.class)))
                 .because("a source adapter only fetches and parses. Fix: return a record and let the service "
                         + "in ingestion/service load and store")
                 .check(PRODUCTION_CODE);
@@ -114,9 +118,7 @@ class ArchitectureTest {
                 + "built from a String";
         fields().should(notBeFloatingPoint()).because(reason).check(PRODUCTION_CODE);
         codeUnits().should(notTakeOrReturnFloatingPoint()).because(reason).check(PRODUCTION_CODE);
-        noClasses().should().callConstructor(BigDecimal.class, double.class)
-                .orShould().callMethod(BigDecimal.class, "valueOf", double.class)
-                .because(reason).check(PRODUCTION_CODE);
+        noClasses().should().accessTargetWhere(buildsABigDecimalFromFloatingPoint()).because(reason).check(PRODUCTION_CODE);
     }
 
     @Test
@@ -164,6 +166,13 @@ class ArchitectureTest {
         return DescribedPredicate.describe("creates a system Clock", access ->
                 access.getTarget().getOwner().isEquivalentTo(Clock.class)
                 && access.getTarget().getName().startsWith("system"));
+    }
+
+    private static DescribedPredicate<JavaAccess<?>> buildsABigDecimalFromFloatingPoint() {
+        return DescribedPredicate.describe("builds a BigDecimal from double or float", access ->
+                access.getTarget() instanceof CodeUnitAccessTarget target
+                && target.getOwner().isEquivalentTo(BigDecimal.class)
+                && target.getRawParameterTypes().stream().anyMatch(ArchitectureTest::isFloatingPoint));
     }
 
     private static ArchCondition<JavaField> notBeFloatingPoint() {
