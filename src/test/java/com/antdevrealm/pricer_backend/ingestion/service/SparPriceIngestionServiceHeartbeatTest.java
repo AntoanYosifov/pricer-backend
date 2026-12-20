@@ -10,6 +10,7 @@ import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWrit
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
+import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
@@ -24,6 +25,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -105,8 +107,9 @@ class SparPriceIngestionServiceHeartbeatTest {
     }
 
     private SparPriceIngestionService runner(HeartbeatClient heartbeat, PriceObservationWriter writer, int floor) {
-        return new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
-                transactionManager, heartbeat, new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, floor), CLOCK),
+                writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                heartbeat, CLOCK);
     }
 
     private SparPriceIngestionService runner() {
@@ -143,7 +146,7 @@ class SparPriceIngestionServiceHeartbeatTest {
         HeartbeatClient heartbeat = mock(HeartbeatClient.class);
         doAnswer(call -> order.add("start")).when(heartbeat).started();
         when(source.fetch(anyString(), anyString())).thenAnswer(call -> {
-            order.add("fetch");
+            order.add(TransactionSynchronizationManager.isActualTransactionActive() ? "fetch in a transaction" : "fetch");
             return new SparPriceResponse.NoPrice(call.getArgument(0), 900);
         });
         doAnswer(call -> {
@@ -203,6 +206,28 @@ class SparPriceIngestionServiceHeartbeatTest {
 
         assertThat(pings()).hasSize(2).anySatisfy(ping -> assertThat(ping)
                 .startsWith(CHECK + "/fail").endsWith("reason=java.lang.OutOfMemoryError"));
+    }
+
+    @Test
+    void anInterruptedRunIsRecordedPingsFailAndStaysInterrupted() {
+        when(source.fetch(anyString(), anyString())).thenAnswer(call -> {
+            Thread.currentThread().interrupt();
+            BigDecimal price = new BigDecimal("1.70");
+            return new SparPriceResponse.Priced(new SparPriceDto(call.getArgument(0), price, price, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null, List.of("first", "second")), 900);
+        });
+
+        UUID runId = runner().run();
+        // Also clears the flag, so the checks below can use the database.
+        boolean stillInterrupted = Thread.interrupted();
+
+        assertThat(stillInterrupted).isTrue();
+        assertThat(jdbc.queryForMap("SELECT * FROM ingestion_run WHERE id = ?", runId))
+                .containsEntry("status", "FAILED").containsEntry("items_seen", 1)
+                .containsEntry("items_written", null).containsEntry("items_failed", 0).containsEntry("warnings", 2);
+        assertThat(pings()).containsExactlyInAnyOrder(
+                CHECK + "/start status=RUNNING",
+                CHECK + "/fail status=FAILED run_id=" + runId + " reason=java.lang.InterruptedException");
     }
 
     @Test

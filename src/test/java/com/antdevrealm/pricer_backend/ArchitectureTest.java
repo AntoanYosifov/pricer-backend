@@ -24,7 +24,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.data.repository.Repository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.annotation.Annotation;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
@@ -37,6 +39,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noCodeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 
 class ArchitectureTest {
@@ -79,6 +82,24 @@ class ArchitectureTest {
                 .because("a source adapter only fetches and parses. Fix: return a record and let the service "
                         + "in ingestion/service load and store")
                 .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void ingestionServicesOpenTheirTransactionsThemselves() {
+        // Spring honours both annotations, also when a custom annotation carries them.
+        for (Class<? extends Annotation> transactional
+                : List.of(Transactional.class, jakarta.transaction.Transactional.class)) {
+            noCodeUnits().that().areDeclaredInClassesThat().resideInAPackage(ROOT + ".ingestion.service..")
+                    .should().beMetaAnnotatedWith(transactional)
+                    .because("a transaction around the paced fetches would hold a database connection for the whole "
+                            + "run. Fix: use a TransactionTemplate around the database step only")
+                    .check(PRODUCTION_CODE);
+            noClasses().that().resideInAPackage(ROOT + ".ingestion.service..")
+                    .should().beMetaAnnotatedWith(transactional)
+                    .because("on a class it covers every method, the paced fetches included. "
+                            + "Fix: use a TransactionTemplate around the database step only")
+                    .check(PRODUCTION_CODE);
+        }
     }
 
     @Test

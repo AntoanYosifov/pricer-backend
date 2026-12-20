@@ -11,13 +11,8 @@ import com.antdevrealm.pricer_backend.ingestion.value.FailureReason;
 import com.antdevrealm.pricer_backend.ingestion.entity.IngestionRunEntity;
 import com.antdevrealm.pricer_backend.ingestion.enums.IngestionRunKind;
 import com.antdevrealm.pricer_backend.ingestion.value.RunCounts;
-import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
-import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
-import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceParseException;
-import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
-import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,7 +23,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,7 +37,7 @@ public class SparPriceIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(SparPriceIngestionService.class);
 
-    private final SparPriceSource source;
+    private final SparPriceFetchService fetchService;
     private final PriceObservationWriter writer;
     private final RetailerRepository retailerRepo;
     private final OutletRepository outletRepo;
@@ -51,16 +45,15 @@ public class SparPriceIngestionService {
     private final IngestionRunRepository ingestionRunRepo;
     private final TransactionTemplate tx;
     private final HeartbeatClient heartbeat;
-    private final SparIngestionProperties properties;
     private final Clock clock;
 
-    public SparPriceIngestionService(SparPriceSource source, PriceObservationWriter writer,
-                                     RetailerRepository retailerRepo, OutletRepository outletRepo,
-                                     RetailerProductRepository retailerProductRepo,
-                                     IngestionRunRepository ingestionRunRepo,
-                                     PlatformTransactionManager transactionManager, HeartbeatClient heartbeat,
-                                     SparIngestionProperties properties, Clock clock) {
-        this.source = source;
+    SparPriceIngestionService(SparPriceFetchService fetchService, PriceObservationWriter writer,
+                              RetailerRepository retailerRepo, OutletRepository outletRepo,
+                              RetailerProductRepository retailerProductRepo,
+                              IngestionRunRepository ingestionRunRepo,
+                              PlatformTransactionManager transactionManager, HeartbeatClient heartbeat,
+                              Clock clock) {
+        this.fetchService = fetchService;
         this.writer = writer;
         this.retailerRepo = retailerRepo;
         this.outletRepo = outletRepo;
@@ -69,7 +62,6 @@ public class SparPriceIngestionService {
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.heartbeat = heartbeat;
-        this.properties = properties;
         this.clock = clock;
     }
 
@@ -83,17 +75,17 @@ public class SparPriceIngestionService {
             throw e;
         }
 
-        RunState state = new RunState();
+        FetchProgress progress = new FetchProgress();
         RunResult result;
         try {
             RunContext context = tx.execute(status -> loadContext(started));
-            String stopReason = fetchAll(context, state);
-            result = tx.execute(status -> finish(started.runId(), state, stopReason));
+            String stopReason = fetchService.fetchAll(context, progress);
+            result = tx.execute(status -> finish(started.runId(), progress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            recordFailure(started.runId(), state, e);
+            recordFailure(started.runId(), progress, e);
             // Types only: a database error's message can quote the rejected row, prices included.
             heartbeat.failed(started.runId(), null, FailureReason.typesOf(e).text());
             if (e instanceof Error error) {
@@ -127,67 +119,13 @@ public class SparPriceIngestionService {
                 started.observedOn());
     }
 
-    private String fetchAll(RunContext context, RunState state) throws InterruptedException {
-        for (ListingDto listing : context.listings()) {
-            if (state.seen > 0) {
-                Thread.sleep(properties.requestDelay());
-            }
-            state.seen++;
-            fetchOne(context, listing, state);
-
-            if (state.rateLimited) {
-                return "stopped after " + state.seen + " of " + context.listings().size()
-                        + " articles: Spar answered 429 Too Many Requests";
-            }
-            if (state.minRemaining != null && state.minRemaining < properties.remainingRequestsFloor()) {
-                return "stopped after " + state.seen + " of " + context.listings().size()
-                        + " articles: x-remaining-requests " + state.minRemaining
-                        + " is below the floor of " + properties.remainingRequestsFloor();
-            }
-        }
-        return null;
-    }
-
-    private void fetchOne(RunContext context, ListingDto listing, RunState state) {
-        String articleId = listing.externalId();
-        try {
-            SparPriceResponse response = source.fetch(articleId, context.outletCode());
-            state.observeRemaining(response.remainingRequests());
-            Instant fetchedAt = clock.instant();
-            PriceObservationDto observation = switch (response) {
-                case SparPriceResponse.Priced priced -> {
-                    state.warnings += priced.price().warnings().size();
-                    yield priced.price().toPriceObservationDto(listing.retailerProductId(), context.outletId(),
-                            context.observedOn(), fetchedAt, context.runId());
-                }
-                case SparPriceResponse.NoPrice noPrice -> PriceObservationDto.unavailable(listing.retailerProductId(),
-                        context.outletId(), context.observedOn(), fetchedAt, context.runId());
-            };
-            state.observations.add(observation);
-        } catch (SparPriceFetchException e) {
-            state.observeRemaining(e.remainingRequests());
-            state.rateLimited = Integer.valueOf(429).equals(e.httpStatus());
-            skip(context, articleId, state, e);
-        } catch (SparPriceParseException e) {
-            state.observeRemaining(e.remainingRequests());
-            skip(context, articleId, state, e);
-        } catch (RuntimeException e) {
-            skip(context, articleId, state, e);
-        }
-    }
-
-    private static void skip(RunContext context, String articleId, RunState state, RuntimeException e) {
-        state.failed++;
-        log.warn("Spar price run {}: article {} skipped: {}", context.runId(), articleId, e.getMessage());
-    }
-
-    private RunResult finish(UUID runId, RunState state, String stopReason) {
-        int written = writer.write(state.observations);
-        IngestionRunEntity run = load(runId, state);
-        RunCounts counts = new RunCounts(state.seen, written, state.failed, state.warnings);
+    private RunResult finish(UUID runId, FetchProgress progress, String stopReason) {
+        int written = writer.write(progress.observations);
+        IngestionRunEntity run = load(runId, progress);
+        RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
         String failure = stopReason;
-        if (failure == null && state.seen > 0 && written == 0) {
-            failure = "no price observation written: " + state.seen + " seen, " + state.failed + " failed";
+        if (failure == null && progress.seen > 0 && written == 0) {
+            failure = "no price observation written: " + progress.seen + " seen, " + progress.failed + " failed";
         }
         if (failure == null) {
             run.succeed(clock.instant(), counts);
@@ -195,14 +133,14 @@ public class SparPriceIngestionService {
             run.fail(clock.instant(), new FailureReason(failure), counts);
         }
         log.info("Spar price run {} {}: {}, min x-remaining-requests {}", runId, run.getStatus(), counts,
-                state.minRemaining);
+                progress.minRemaining);
         return new RunResult(written, failure);
     }
 
-    private void recordFailure(UUID runId, RunState state, Throwable cause) {
+    private void recordFailure(UUID runId, FetchProgress progress, Throwable cause) {
         try {
-            tx.executeWithoutResult(status -> load(runId, state).fail(clock.instant(), FailureReason.of(cause),
-                    new RunCounts(state.seen, null, state.failed, state.warnings)));
+            tx.executeWithoutResult(status -> load(runId, progress).fail(clock.instant(), FailureReason.of(cause),
+                    new RunCounts(progress.seen, null, progress.failed, progress.warnings)));
             log.error("Spar price run {} failed", runId, cause);
         } catch (Throwable recordingFailure) {
             recordingFailure.addSuppressed(cause);
@@ -211,11 +149,11 @@ public class SparPriceIngestionService {
         }
     }
 
-    private IngestionRunEntity load(UUID runId, RunState state) {
+    private IngestionRunEntity load(UUID runId, FetchProgress progress) {
         IngestionRunEntity run = ingestionRunRepo.findById(runId)
                 .orElseThrow(() -> new IllegalStateException("run " + runId + " disappeared"));
-        if (state.minRemaining != null) {
-            run.observeRemainingRequests(state.minRemaining);
+        if (progress.minRemaining != null) {
+            run.observeRemainingRequests(progress.minRemaining);
         }
         return run;
     }
@@ -223,26 +161,7 @@ public class SparPriceIngestionService {
     private record StartedRun(UUID runId, UUID retailerId, LocalDate observedOn) {
     }
 
-    private record RunContext(UUID runId, UUID outletId, String outletCode, List<ListingDto> listings,
-                              LocalDate observedOn) {
-    }
-
     /** {@code failure} is null when the run succeeded. */
     private record RunResult(int written, String failure) {
-    }
-
-    private static final class RunState {
-        final List<PriceObservationDto> observations = new ArrayList<>();
-        int seen;
-        int failed;
-        int warnings;
-        Integer minRemaining;
-        boolean rateLimited;
-
-        void observeRemaining(Integer remaining) {
-            if (remaining != null && (minRemaining == null || remaining < minRemaining)) {
-                minRemaining = remaining;
-            }
-        }
     }
 }

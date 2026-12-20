@@ -103,6 +103,8 @@ class SparPriceIngestionServiceContractTest {
     @Autowired IngestionRunRepository ingestionRunRepo;
     @Autowired PlatformTransactionManager transactionManager;
 
+    private final HeartbeatClient heartbeat = mock(HeartbeatClient.class);
+
     UUID retailer;
     UUID category;
 
@@ -121,6 +123,8 @@ class SparPriceIngestionServiceContractTest {
     void cleanUp() {
         jdbc.execute("DROP TRIGGER IF EXISTS qa_block_failed_run ON ingestion_run");
         jdbc.execute("DROP FUNCTION IF EXISTS qa_block_failed_run()");
+        jdbc.execute("DROP TRIGGER IF EXISTS qa_block_success_run ON ingestion_run");
+        jdbc.execute("DROP FUNCTION IF EXISTS qa_block_success_run()");
         jdbc.execute("DROP TRIGGER IF EXISTS qa_block_unavailable ON price_observation");
         jdbc.execute("DROP FUNCTION IF EXISTS qa_block_unavailable()");
         jdbc.execute("TRUNCATE retailer, outlet, category, product, retailer_product, ingestion_run, price_observation");
@@ -139,8 +143,9 @@ class SparPriceIngestionServiceContractTest {
     }
 
     private SparPriceIngestionService runnerOver(SparPriceSource source, PriceObservationWriter w, Duration delay, int floor) {
-        return new SparPriceIngestionService(source, w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
-                transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(delay, floor), CLOCK);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(delay, floor), CLOCK),
+                w, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                heartbeat, CLOCK);
     }
 
     private SparPriceSource sourceOver(SparPriceHttpClient http) {
@@ -564,7 +569,29 @@ class SparPriceIngestionServiceContractTest {
     }
 
     @Test
-    void ifRecordingTheFailureFailsToo_theOriginalCauseIsLoggedAtError() {
+    void ifTheResultCannotBeStoredNoPriceIsStoredEither() {
+        jdbc.execute("""
+                CREATE FUNCTION qa_block_success_run() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  IF NEW.status = 'SUCCESS' THEN RAISE EXCEPTION 'qa blocked success'; END IF;
+                  RETURN NEW;
+                END $$""");
+        jdbc.execute("CREATE TRIGGER qa_block_success_run BEFORE UPDATE ON ingestion_run "
+                + "FOR EACH ROW EXECUTE FUNCTION qa_block_success_run()");
+        for (String a : List.of(A1, A2, A3, A4)) {
+            stub(a, priced(a, "1.59", 900));
+        }
+
+        UUID runId = runner(0).run();
+
+        Map<String, Object> run = runRow(runId);
+        assertThat(run.get("status")).isEqualTo("FAILED");
+        assertThat((String) run.get("error")).contains("qa blocked success");
+        assertThat(observationCount()).isZero();
+    }
+
+    @Test
+    void ifRecordingTheFailureFailsToo_theOriginalCauseIsLoggedAtErrorAndTheMonitorIsTold() {
         jdbc.execute("""
                 CREATE FUNCTION qa_block_failed_run() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
@@ -601,6 +628,8 @@ class SparPriceIngestionServiceContractTest {
             assertThat(text.toString()).contains("original boom 4711");
         });
         assertThat(jdbc.queryForObject("SELECT status FROM ingestion_run", String.class)).isEqualTo("RUNNING");
+        verify(heartbeat).failed(jdbc.queryForObject("SELECT id FROM ingestion_run", UUID.class), null,
+                "java.lang.IllegalStateException");
     }
 
     // ------------------------------------------------------------------------------------ scope of the run
@@ -684,9 +713,9 @@ class SparPriceIngestionServiceContractTest {
             clock.advance(Duration.ofHours(1));
             return new SparPriceResponse.NoPrice(inv.getArgument(0), 900);
         });
-        SparPriceIngestionService runner = new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo,
-                ingestionRunRepo, transactionManager, mock(HeartbeatClient.class),
-                new SparIngestionProperties(Duration.ZERO, 0), clock);
+        SparPriceIngestionService runner = new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), clock),
+                writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                mock(HeartbeatClient.class), clock);
 
         runner.run();
 

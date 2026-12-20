@@ -109,8 +109,9 @@ class SparPriceIngestionServiceTest {
         SparApiProperties api = new SparApiProperties(spar.baseUrl() + ROUTE, "pricer-test", Duration.ofSeconds(1), Duration.ofSeconds(1));
         SparPriceSource source = new SparPriceSource(new SparPriceHttpClient(RestClient.builder(), api),
                 new RawPayloadArchive(archiveRoot), new SparPriceParser(), CLOCK);
-        return new SparPriceIngestionService(source, writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo,
-                transactionManager, mock(HeartbeatClient.class), new SparIngestionProperties(Duration.ZERO, floor), CLOCK);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, floor), CLOCK),
+                writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
+                mock(HeartbeatClient.class), CLOCK);
     }
 
     private SparPriceIngestionService runner() {

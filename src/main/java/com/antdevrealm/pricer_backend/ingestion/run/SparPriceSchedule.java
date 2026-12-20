@@ -13,14 +13,14 @@ public class SparPriceSchedule {
 
     static final String ZONE = "Europe/Vienna";
 
-    private final SparPriceIngestionService runner;
+    private final SparPriceIngestionService ingestionService;
 
-    public SparPriceSchedule(SparPriceIngestionService runner) {
-        this.runner = runner;
+    public SparPriceSchedule(SparPriceIngestionService ingestionService) {
+        this.ingestionService = ingestionService;
     }
 
     @Scheduled(cron = "${pricer.ingestion.spar.cron}", zone = ZONE)
     public void runDaily() {
-        runner.run();
+        ingestionService.run();
     }
 }
