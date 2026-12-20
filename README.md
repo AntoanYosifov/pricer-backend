@@ -16,7 +16,7 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 |---|---|
 | Database schema, product list (15 staples) | Done |
 | Daily SPAR price run with an archive of raw responses | Running since 15 December 2026 |
-| Alerts when a daily run fails or never starts | Built, being connected |
+| Alerts when a daily run fails or never starts | Running since 19 December 2026 |
 | National price trend from Statistik Austria | Planned |
 | Price per kilo, litre or piece, and the price badge | Planned |
 | REST API and frontend | Planned |
@@ -122,7 +122,7 @@ This repository is also a hands-on AI engineering project. Features are built in
 - **Agent orchestration.** A main coding agent implements the feature and delegates to specialised subagents, each with its own model, context and tool permissions.
 - **Adversarial QA agent.** It writes spec-driven tests from the issue and the project documentation. It can't read the production code, so it tests what was asked for, not what was written.
 - **Critic agent.** A read-only reviewer checks feature branches before the pull request opens. Context isolation keeps the review independent: it never sees the coding agent's conversation.
-- **Deterministic guardrails.** Hooks block tool calls outside an agent's role, and the agents' database access is read-only.
+- **Deterministic guardrails.** Hooks block tool calls outside an agent's role, and the agents' database access is read-only. Architecture rules run as tests in every build, each with a message that says how to fix the violation.
 - **Reusable agent skills.** Issue drafting, debugging, verification and handling review feedback run as versioned skills. Retrospectives feed improvements back into the set.
 - **Human in the loop.** I make the architecture decisions, judge the findings and merge every pull request, once CI has passed the build, the full test suite and a secret scan.
 
