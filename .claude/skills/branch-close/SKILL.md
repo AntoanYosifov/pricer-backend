@@ -6,6 +6,8 @@ description: Closes a feature branch end to end - contract tests, independent re
 # Branch close
 
 Goal: a branch reaches `main` with independent tests, an independent review, an author who can defend it, and a skill set that learned from it. The agent loop and handoff rules are in CLAUDE.md → *Agent team*. Every step waits for the user where it says so. Don't run ahead.
+Whether a branch needs this loop at all: CLAUDE.md → *Agent team*, *When the agents run*. A rename or a refactor that keeps
+behaviour doesn't; it gets main-session tests and the full suite.
 
 ## Checklist
 
@@ -18,12 +20,16 @@ Goal: a branch reaches `main` with independent tests, an independent review, an 
 7. **PR text in chat.** Conventional Commits title, the repo's PR template filled in, `Closes #N`. Follow CLAUDE.md → *Working Style* for attribution and mentions (backticks around `@Annotation`).
 8. **Push** the feature branch, after the user approves the PR text. Never force.
 9. **Open the PR** per CLAUDE.md → *Working Style* (labels and milestone copied from the issue, assignee, no project), body via `--body-file` (a scratch file, never an inline heredoc: guard hooks read the whole command). If *Working Style* says the external reviewer needs a manual trigger, post it right after. Never merge.
+    Then start a background watch (a `gh` poll every ~20 s, run in the background) that ends when the reviewer is done or the PR
+    is no longer open, so the user never has to report back. CodeRabbit with nothing to say posts no review: it only edits its
+    summary comment to "No actionable comments". Restart the watch after every push in step 10.
 10. **Review loop** (CodeRabbit, human reviewers): `receiving-code-review` for every comment. Per comment:
     - verify it. If it's unclear, probe with a throwaway test. A probe that goes green on the first run gets mutated (e.g. remove the annotation it relies on) and must go red,
     - a real bug: failing test first, then fix and test commits, full suite, push,
     - draft the in-thread reply in chat, post it after approval, resolve the thread,
     - review-summary findings that don't sit on a line (architecture, design) get **one** top-level PR comment, also drafted first.
-11. **The user merges.** Then update the main branch with a prune and delete the local branch the safe way. If git refuses, ask.
+11. **The user merges** (the watch reports it). Update the main branch with a prune, then delete the local branch the safe way
+    in a **separate** command: the git guard checks the branch against the main branch as last fetched. If git refuses, ask.
 12. **Retro.** Run `skill-retro` on the branch. Note anything an external reviewer caught that `qa-tester` and `critic` both missed: it's evidence for the agent model revisit in CLAUDE.md.
 
 ## Rules

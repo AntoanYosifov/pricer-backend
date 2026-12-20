@@ -48,5 +48,7 @@ every decision made later is traceable from that issue.
 ## Rules
 
 - Criteria come from the notes and the user's decisions, never from code that already exists.
+- A claim in the draft about how existing code behaves ("removing it from the seed stops X") is checked in that code
+  before the draft is shown. A decision built on a wrong claim survives every later reviewer that trusts the issue.
 - Once the issue exists, delete the carry-forward notes it absorbed from the running log
   (CLAUDE.md → *Read at session start*: keep the docs pruned).
