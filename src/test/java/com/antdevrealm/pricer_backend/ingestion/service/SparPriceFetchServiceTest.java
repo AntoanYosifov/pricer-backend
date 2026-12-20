@@ -9,7 +9,6 @@ import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceFetchException;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
-import com.antdevrealm.pricer_backend.ingestion.spar.dto.SparPriceDto;
 import com.antdevrealm.pricer_backend.price.enums.PriceObservationStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -18,7 +17,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import static com.antdevrealm.pricer_backend.ingestion.service.SparPriceResponses.priced;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -110,7 +109,7 @@ class SparPriceFetchServiceTest {
             return priced("1.70", 90);
         });
 
-        new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), clock)
+        new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0, 1), clock)
                 .fetchAll(context("a", "b"), progress);
 
         assertThat(progress.observations).extracting(PriceObservationDto::fetchedAt)
@@ -120,18 +119,10 @@ class SparPriceFetchServiceTest {
     @Test
     void logsWhichArticleWasSkippedAndWhy() throws InterruptedException {
         when(source.fetch("broken", OUTLET)).thenThrow(new IllegalStateException("boom"));
-        Logger logger = (Logger) LoggerFactory.getLogger(SparPriceFetchService.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
 
-        try {
-            service(Duration.ZERO, 0).fetchAll(context("broken"), progress);
-        } finally {
-            logger.detachAppender(appender);
-        }
+        List<ILoggingEvent> events = logged(() -> service(Duration.ZERO, 0).fetchAll(context("broken"), progress));
 
-        assertThat(appender.list).singleElement().satisfies(event -> {
+        assertThat(events).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage()).contains("broken").contains("boom");
         });
@@ -164,6 +155,36 @@ class SparPriceFetchServiceTest {
     }
 
     @Test
+    void theBudgetFloorOnTheLastListingOnlyWarns() throws InterruptedException {
+        when(source.fetch("a", OUTLET)).thenReturn(priced("1.70", 50));
+        when(source.fetch("b", OUTLET)).thenReturn(priced("1.80", 49));
+
+        List<ILoggingEvent> events = logged(() ->
+                assertThat(service(Duration.ZERO, 50).fetchAll(context("a", "b"), progress)).isNull());
+
+        assertThat(progress.observations).hasSize(2);
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains("last").contains("49").contains("50");
+        });
+    }
+
+    @Test
+    void tooManyRequestsOnTheLastListingOnlyWarns() throws InterruptedException {
+        when(source.fetch("a", OUTLET)).thenReturn(priced("1.70", 90));
+        SparPriceFetchException tooManyRequests = failedRequest(429);
+        when(source.fetch("b", OUTLET)).thenThrow(tooManyRequests);
+
+        List<ILoggingEvent> events = logged(() ->
+                assertThat(service(Duration.ZERO, 0).fetchAll(context("a", "b"), progress)).isNull());
+
+        assertThat(progress.seen).isEqualTo(2);
+        assertThat(progress.failed).isEqualTo(1);
+        assertThat(events).extracting(ILoggingEvent::getFormattedMessage)
+                .anySatisfy(message -> assertThat(message).contains("last").contains("429"));
+    }
+
+    @Test
     void doesNotWaitBeforeTheFirstRequestOrAfterTheLast() {
         when(source.fetch("only", OUTLET)).thenReturn(priced("1.70", 90));
 
@@ -187,8 +208,25 @@ class SparPriceFetchServiceTest {
         verify(source, never()).fetch("b", OUTLET);
     }
 
+    private interface Fetch {
+        void run() throws InterruptedException;
+    }
+
+    private static List<ILoggingEvent> logged(Fetch fetch) throws InterruptedException {
+        Logger logger = (Logger) LoggerFactory.getLogger(SparPriceFetchService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            fetch.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list;
+    }
+
     private SparPriceFetchService service(Duration delay, int floor) {
-        return new SparPriceFetchService(source, new SparIngestionProperties(delay, floor), CLOCK);
+        return new SparPriceFetchService(source, new SparIngestionProperties(delay, floor, 1), CLOCK);
     }
 
     private static RunContext context(String... articleIds) {
@@ -201,11 +239,5 @@ class SparPriceFetchServiceTest {
         when(failure.httpStatus()).thenReturn(httpStatus);
         when(failure.remainingRequests()).thenReturn(null);
         return failure;
-    }
-
-    private static SparPriceResponse priced(String price, Integer remaining, String... warnings) {
-        BigDecimal amount = new BigDecimal(price);
-        return new SparPriceResponse.Priced(new SparPriceDto("x", amount, amount, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, List.of(warnings)), remaining);
     }
 }

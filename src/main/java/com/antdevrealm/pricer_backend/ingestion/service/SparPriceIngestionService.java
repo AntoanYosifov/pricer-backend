@@ -38,6 +38,7 @@ public class SparPriceIngestionService {
     private static final Logger log = LoggerFactory.getLogger(SparPriceIngestionService.class);
 
     private final SparPriceFetchService fetchService;
+    private final SparIngestionProperties properties;
     private final PriceObservationWriter writer;
     private final RetailerRepository retailerRepo;
     private final OutletRepository outletRepo;
@@ -47,13 +48,15 @@ public class SparPriceIngestionService {
     private final HeartbeatClient heartbeat;
     private final Clock clock;
 
-    SparPriceIngestionService(SparPriceFetchService fetchService, PriceObservationWriter writer,
+    SparPriceIngestionService(SparPriceFetchService fetchService, SparIngestionProperties properties,
+                              PriceObservationWriter writer,
                               RetailerRepository retailerRepo, OutletRepository outletRepo,
                               RetailerProductRepository retailerProductRepo,
                               IngestionRunRepository ingestionRunRepo,
                               PlatformTransactionManager transactionManager, HeartbeatClient heartbeat,
                               Clock clock) {
         this.fetchService = fetchService;
+        this.properties = properties;
         this.writer = writer;
         this.retailerRepo = retailerRepo;
         this.outletRepo = outletRepo;
@@ -80,7 +83,7 @@ public class SparPriceIngestionService {
         try {
             RunContext context = tx.execute(status -> loadContext(started));
             String stopReason = fetchService.fetchAll(context, progress);
-            result = tx.execute(status -> finish(started.runId(), progress, stopReason));
+            result = tx.execute(status -> finish(context, progress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -119,12 +122,17 @@ public class SparPriceIngestionService {
                 started.observedOn());
     }
 
-    private RunResult finish(UUID runId, FetchProgress progress, String stopReason) {
+    private RunResult finish(RunContext context, FetchProgress progress, String stopReason) {
+        UUID runId = context.runId();
         int written = writer.write(progress.observations);
         IngestionRunEntity run = load(runId, progress);
         RunCounts counts = new RunCounts(progress.seen, written, progress.failed, progress.warnings);
         String failure = stopReason;
-        if (failure == null && progress.seen > 0 && written == 0) {
+        if (failure == null) {
+            failure = PriceCoverage.of(context, progress).shortfall(properties.minPricedPercent());
+        }
+        // Enough prices were fetched, so zero rows means the write itself went wrong.
+        if (failure == null && written == 0) {
             failure = "no price observation written: " + progress.seen + " seen, " + progress.failed + " failed";
         }
         if (failure == null) {

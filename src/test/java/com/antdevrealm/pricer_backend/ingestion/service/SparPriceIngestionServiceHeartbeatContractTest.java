@@ -8,7 +8,6 @@ import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatClient;
 import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatProperties;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
-import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceResponse;
 import com.antdevrealm.pricer_backend.ingestion.spar.SparPriceSource;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
@@ -37,6 +36,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.antdevrealm.pricer_backend.ingestion.service.SparPriceResponses.priced;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.ok;
@@ -59,6 +59,8 @@ import static org.mockito.Mockito.when;
 @IntegrationTest
 class SparPriceIngestionServiceHeartbeatContractTest {
 
+    // Low on purpose: most tests here mix outcomes and are not about the drop check.
+    private static final int MIN_PRICED_PERCENT = 1;
     private static final String SECRET = "d41d8cd9-secret-check";
     private static final String CHECK = "/" + SECRET;
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T05:30:00Z"), ZoneId.of("Europe/Vienna"));
@@ -89,7 +91,7 @@ class SparPriceIngestionServiceHeartbeatContractTest {
                     retailer, product, articleId);
         }
         when(source.fetch(anyString(), anyString()))
-                .thenAnswer(call -> new SparPriceResponse.NoPrice(call.getArgument(0), 900));
+                .thenAnswer(call -> priced("1.70", 900));
         answer(ok());
     }
 
@@ -112,7 +114,8 @@ class SparPriceIngestionServiceHeartbeatContractTest {
     }
 
     private SparPriceIngestionService runner(HeartbeatClient heartbeat, PriceObservationWriter writer) {
-        return new SparPriceIngestionService(new SparPriceFetchService(source, new SparIngestionProperties(Duration.ZERO, 0), CLOCK),
+        SparIngestionProperties properties = new SparIngestionProperties(Duration.ZERO, 0, MIN_PRICED_PERCENT);
+        return new SparPriceIngestionService(new SparPriceFetchService(source, properties, CLOCK), properties,
                 writer, retailerRepo, outletRepo, retailerProductRepo, ingestionRunRepo, transactionManager,
                 heartbeat, CLOCK);
     }
