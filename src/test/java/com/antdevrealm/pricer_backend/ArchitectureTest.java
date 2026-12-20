@@ -1,6 +1,7 @@
 package com.antdevrealm.pricer_backend;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.base.HasDescription;
 import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -20,6 +21,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.data.repository.Repository;
 import org.springframework.stereotype.Service;
 
@@ -80,11 +82,67 @@ class ArchitectureTest {
     }
 
     @Test
-    void servicesLiveInAServicePackage() {
+    void servicesSayTheirRole() {
         classes().that().areAnnotatedWith(Service.class)
-                .should().resideInAPackage("..service..")
-                .because("@Service marks orchestration. Fix: move the class to its capability's service package, "
+                .should().resideInAPackage("..service..").andShould().haveSimpleNameEndingWith("Service")
+                .because("@Service marks orchestration. Fix: name it ...Service in its capability's service package, "
                         + "or use @Component if it is an adapter, a parser or a client")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void entitiesSayTheirRole() {
+        classes().that().areAnnotatedWith(Entity.class)
+                .should().resideInAPackage("..entity..").andShould().haveSimpleNameEndingWith("Entity")
+                .because("a reader must see that a class is a database table. Fix: name it ...Entity in its "
+                        + "capability's entity package")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void repositoriesSayTheirRole() {
+        classes().that().areAssignableTo(Repository.class)
+                .should().resideInAPackage("..repository..").andShould().haveSimpleNameEndingWith("Repository")
+                .because("a reader must see that a type reads the database. Fix: name it ...Repository in its "
+                        + "capability's repository package")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void enumsSayTheirRole() {
+        classes().that().areTopLevelClasses().and().areEnums()
+                .should().resideInAPackage("..enums..").andShould().haveNameMatching(".*(Status|Kind|Type)")
+                .because("a reader must see that a type is a fixed list of values. Fix: name it ...Status, ...Kind or "
+                        + "...Type in its capability's enums package")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void sharedRecordsSayTheirRole() {
+        classes().that().areTopLevelClasses().and().areRecords().and().arePublic()
+                .should(satisfy("say their role", record -> {
+                    String name = record.getSimpleName();
+                    boolean isDto = name.endsWith("Dto");
+                    boolean inDtoPackage = record.getPackageName().endsWith(".dto");
+                    if (isDto || inDtoPackage) {
+                        return isDto && inDtoPackage;
+                    }
+                    return name.endsWith("Properties") && record.isAnnotatedWith(ConfigurationProperties.class)
+                            || name.endsWith("Response") || name.endsWith("Result")
+                            || record.getPackageName().endsWith(".value");
+                }))
+                .because("a reader must know what a record is without opening it. Fix: ...Dto in a dto package if it "
+                        + "only carries data, ...Response for an answer from an outside API, ...Result for the outcome "
+                        + "of our own work, ...Properties for settings, or a value package if it has rules of its own")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void packagesAreNamedAfterARole() {
+        noClasses().should().resideInAnyPackage("..model..", "..record..", "..records..", "..util..", "..utils..",
+                        "..common..", "..helper..", "..helpers..")
+                .because("these names say nothing about what is inside. Fix: use the role package (entity, enums, dto, "
+                        + "value, service, repository) or the feature the class belongs to")
                 .check(PRODUCTION_CODE);
     }
 
@@ -180,25 +238,20 @@ class ArchitectureTest {
     }
 
     private static ArchCondition<JavaCodeUnit> notTakeOrReturnFloatingPoint() {
-        return new ArchCondition<>("not take or return double or float") {
-            @Override
-            public void check(JavaCodeUnit codeUnit, ConditionEvents events) {
-                boolean satisfied = !isFloatingPoint(codeUnit.getRawReturnType())
-                        && codeUnit.getRawParameterTypes().stream().noneMatch(ArchitectureTest::isFloatingPoint);
-                events.add(new SimpleConditionEvent(codeUnit, satisfied, codeUnit.getDescription()));
-            }
-        };
+        return satisfy("not take or return double or float", codeUnit ->
+                !isFloatingPoint(codeUnit.getRawReturnType())
+                && codeUnit.getRawParameterTypes().stream().noneMatch(ArchitectureTest::isFloatingPoint));
     }
 
     private static boolean isFloatingPoint(JavaClass type) {
         return List.of(double.class, float.class, Double.class, Float.class).stream().anyMatch(type::isEquivalentTo);
     }
 
-    private static ArchCondition<JavaField> satisfy(String description, Predicate<JavaField> predicate) {
+    private static <T extends HasDescription> ArchCondition<T> satisfy(String description, Predicate<T> predicate) {
         return new ArchCondition<>(description) {
             @Override
-            public void check(JavaField field, ConditionEvents events) {
-                events.add(new SimpleConditionEvent(field, predicate.test(field), field.getDescription()));
+            public void check(T item, ConditionEvents events) {
+                events.add(new SimpleConditionEvent(item, predicate.test(item), item.getDescription()));
             }
         };
     }
