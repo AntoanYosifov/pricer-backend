@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.data.repository.Repository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -37,6 +38,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noCodeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 
 class ArchitectureTest {
@@ -78,6 +80,20 @@ class ArchitectureTest {
                         .or(annotatedWith(org.springframework.stereotype.Repository.class)))
                 .because("a source adapter only fetches and parses. Fix: return a record and let the service "
                         + "in ingestion/service load and store")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void ingestionServicesOpenTheirTransactionsThemselves() {
+        noCodeUnits().that().areDeclaredInClassesThat().resideInAPackage(ROOT + ".ingestion.service..")
+                .should().beAnnotatedWith(Transactional.class)
+                .because("a transaction around the paced fetches would hold a database connection for the whole run. "
+                        + "Fix: use a TransactionTemplate around the database step only")
+                .check(PRODUCTION_CODE);
+        noClasses().that().resideInAPackage(ROOT + ".ingestion.service..")
+                .should().beAnnotatedWith(Transactional.class)
+                .because("on a class it covers every method, the paced fetches included. "
+                        + "Fix: use a TransactionTemplate around the database step only")
                 .check(PRODUCTION_CODE);
     }
 
