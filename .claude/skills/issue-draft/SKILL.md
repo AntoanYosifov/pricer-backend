@@ -33,7 +33,7 @@ every decision made later is traceable from that issue.
 6. `gh issue create` with title, labels, milestone and `--body-file` (a scratch file, never an
    inline heredoc in the command). CLAUDE.md → *Working Style* governs attribution and mentions:
    backticks around `@Annotation`, no AI footer.
-7. Create the branch from an up-to-date main branch: `<type>/<issue#>-<short-slug>`. Never push.
+7. Create the branch from an up-to-date main branch: `<type>/<issue#>-<short-slug>`. Don't push it yet.
 8. Tell the user the issue URL and that moving the board card is their step.
 
 ## While the branch runs: the decision record

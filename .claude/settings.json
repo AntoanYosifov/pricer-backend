@@ -7,11 +7,15 @@
     "ask": [
       "Edit(./src/main/resources/db/migration/**)",
       "Bash(gh issue create *)",
-      "Bash(gh pr create *)",
-      "Bash(gh pr merge *)"
+      "Bash(gh pr create *)"
     ],
     "deny": [
-      "Bash(git push *)",
+      "Bash(git push *--force*)",
+      "Bash(git push * -f *)",
+      "Bash(git push *--delete*)",
+      "Bash(git push *--no-verify*)",
+      "Bash(git branch *-D *)",
+      "Bash(gh pr merge *)",
       "Bash(git commit --am*)",
       "Bash(git commit * --am*)",
       "Bash(git rebase *)",
@@ -59,6 +63,10 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/no-amend-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/git-guard.sh"
           },
           {
             "type": "command",

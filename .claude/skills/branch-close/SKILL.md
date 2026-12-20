@@ -16,14 +16,14 @@ Goal: a branch reaches `main` with independent tests, an independent review, an 
 5. **Defend this.** Run the `defend-this` skill.
 6. **Final build.** Full build, and `verification-before-completion` before saying it's ready.
 7. **PR text in chat.** Conventional Commits title, the repo's PR template filled in, `Closes #N`. Follow CLAUDE.md → *Working Style* for attribution and mentions (backticks around `@Annotation`).
-8. **The user pushes.** Wait for it.
+8. **Push** the feature branch, after the user approves the PR text. Never force.
 9. **Open the PR** per CLAUDE.md → *Working Style* (labels and milestone copied from the issue, assignee, no project), body via `--body-file` (a scratch file, never an inline heredoc: guard hooks read the whole command). If *Working Style* says the external reviewer needs a manual trigger, post it right after. Never merge.
 10. **Review loop** (CodeRabbit, human reviewers): `receiving-code-review` for every comment. Per comment:
     - verify it. If it's unclear, probe with a throwaway test. A probe that goes green on the first run gets mutated (e.g. remove the annotation it relies on) and must go red,
-    - a real bug: failing test first, then fix and test commits; the user pushes,
+    - a real bug: failing test first, then fix and test commits, full suite, push,
     - draft the in-thread reply in chat, post it after approval, resolve the thread,
     - review-summary findings that don't sit on a line (architecture, design) get **one** top-level PR comment, also drafted first.
-11. **The user merges.**
+11. **The user merges.** Then update the main branch with a prune and delete the local branch the safe way. If git refuses, ask.
 12. **Retro.** Run `skill-retro` on the branch. Note anything an external reviewer caught that `qa-tester` and `critic` both missed: it's evidence for the agent model revisit in CLAUDE.md.
 
 ## Rules
