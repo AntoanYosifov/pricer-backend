@@ -119,18 +119,10 @@ class SparPriceFetchServiceTest {
     @Test
     void logsWhichArticleWasSkippedAndWhy() throws InterruptedException {
         when(source.fetch("broken", OUTLET)).thenThrow(new IllegalStateException("boom"));
-        Logger logger = (Logger) LoggerFactory.getLogger(SparPriceFetchService.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
 
-        try {
-            service(Duration.ZERO, 0).fetchAll(context("broken"), progress);
-        } finally {
-            logger.detachAppender(appender);
-        }
+        List<ILoggingEvent> events = logged(() -> service(Duration.ZERO, 0).fetchAll(context("broken"), progress));
 
-        assertThat(appender.list).singleElement().satisfies(event -> {
+        assertThat(events).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage()).contains("broken").contains("boom");
         });
@@ -163,6 +155,36 @@ class SparPriceFetchServiceTest {
     }
 
     @Test
+    void theBudgetFloorOnTheLastListingOnlyWarns() throws InterruptedException {
+        when(source.fetch("a", OUTLET)).thenReturn(priced("1.70", 50));
+        when(source.fetch("b", OUTLET)).thenReturn(priced("1.80", 49));
+
+        List<ILoggingEvent> events = logged(() ->
+                assertThat(service(Duration.ZERO, 50).fetchAll(context("a", "b"), progress)).isNull());
+
+        assertThat(progress.observations).hasSize(2);
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).contains("last").contains("49").contains("50");
+        });
+    }
+
+    @Test
+    void tooManyRequestsOnTheLastListingOnlyWarns() throws InterruptedException {
+        when(source.fetch("a", OUTLET)).thenReturn(priced("1.70", 90));
+        SparPriceFetchException tooManyRequests = failedRequest(429);
+        when(source.fetch("b", OUTLET)).thenThrow(tooManyRequests);
+
+        List<ILoggingEvent> events = logged(() ->
+                assertThat(service(Duration.ZERO, 0).fetchAll(context("a", "b"), progress)).isNull());
+
+        assertThat(progress.seen).isEqualTo(2);
+        assertThat(progress.failed).isEqualTo(1);
+        assertThat(events).extracting(ILoggingEvent::getFormattedMessage)
+                .anySatisfy(message -> assertThat(message).contains("last").contains("429"));
+    }
+
+    @Test
     void doesNotWaitBeforeTheFirstRequestOrAfterTheLast() {
         when(source.fetch("only", OUTLET)).thenReturn(priced("1.70", 90));
 
@@ -184,6 +206,23 @@ class SparPriceFetchServiceTest {
         assertThat(progress.seen).isEqualTo(1);
         assertThat(progress.observations).hasSize(1);
         verify(source, never()).fetch("b", OUTLET);
+    }
+
+    private interface Fetch {
+        void run() throws InterruptedException;
+    }
+
+    private static List<ILoggingEvent> logged(Fetch fetch) throws InterruptedException {
+        Logger logger = (Logger) LoggerFactory.getLogger(SparPriceFetchService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            fetch.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list;
     }
 
     private SparPriceFetchService service(Duration delay, int floor) {
