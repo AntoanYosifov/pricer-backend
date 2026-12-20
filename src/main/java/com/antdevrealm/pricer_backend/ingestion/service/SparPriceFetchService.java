@@ -32,7 +32,7 @@ class SparPriceFetchService {
     /**
      * Adds every price and count to {@code progress} as it goes.
      *
-     * @return the stop rule that was hit, even on the last listing, or null when none was
+     * @return why the loop stopped with listings left, or null when every listing was tried
      */
     String fetchAll(RunContext context, FetchProgress progress) throws InterruptedException {
         for (ListingDto listing : context.listings()) {
@@ -42,15 +42,24 @@ class SparPriceFetchService {
             progress.seen++;
             boolean rateLimited = fetchOne(context, listing, progress);
 
-            if (rateLimited) {
-                return "stopped after " + progress.seen + " of " + context.listings().size()
-                        + " articles: Spar answered 429 Too Many Requests";
+            String limit = limitReached(rateLimited, progress);
+            if (limit != null && progress.seen < context.listings().size()) {
+                return "stopped after " + progress.seen + " of " + context.listings().size() + " articles: " + limit;
             }
-            if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
-                return "stopped after " + progress.seen + " of " + context.listings().size()
-                        + " articles: x-remaining-requests " + progress.minRemaining
-                        + " is below the floor of " + properties.remainingRequestsFloor();
+            if (limit != null) {
+                log.warn("Spar price run {}: limit reached on the last article: {}", context.runId(), limit);
             }
+        }
+        return null;
+    }
+
+    private String limitReached(boolean rateLimited, FetchProgress progress) {
+        if (rateLimited) {
+            return "Spar answered 429 Too Many Requests";
+        }
+        if (progress.minRemaining != null && progress.minRemaining < properties.remainingRequestsFloor()) {
+            return "x-remaining-requests " + progress.minRemaining + " is below the floor of "
+                    + properties.remainingRequestsFloor();
         }
         return null;
     }
