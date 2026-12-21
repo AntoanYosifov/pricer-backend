@@ -77,26 +77,9 @@ class BadgeEvaluatorContractTest {
 
         BadgeResult result = evaluate(points);
 
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
         assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
-    }
-
-    @Test
-    void aPricedNonPromotionDayInsideTheRunEndsItEvenWhenTheRunIsLongOnBothSides() {
-        List<PricePoint> points = new ArrayList<>(repeated(10, 12, "1.00"));
-        for (int daysAgo = 11; daysAgo >= 6; daysAgo--) {
-            points.add(promo(daysAgo, "0.50", "1.00"));
-        }
-        points.add(priced(5, "1.00"));
-        for (int daysAgo = 4; daysAgo >= 0; daysAgo--) {
-            points.add(promo(daysAgo, "0.50", "1.00"));
-        }
-
-        BadgeResult result = evaluate(points);
-
-        assertThat(result.daysObserved()).isEqualTo(17);
-        assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
     }
 
     @Test
@@ -120,7 +103,7 @@ class BadgeEvaluatorContractTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.pricedOn()).isEqualTo(daysAgo(3));
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
         assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
     }
@@ -136,7 +119,7 @@ class BadgeEvaluatorContractTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
     }
 
     @Test
@@ -248,7 +231,7 @@ class BadgeEvaluatorContractTest {
 
         BadgeResult result = BadgeEvaluator.evaluate(points, oneDay, CLOCK);
 
-        assertThat(result.daysObserved()).isEqualTo(1);
+        assertThat(result.regularDaysObserved()).isEqualTo(1);
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
     }
@@ -357,9 +340,10 @@ class BadgeEvaluatorContractTest {
                 && current.regularPrice().compareTo(current.price()) > 0) {
             advertised = oneDecimal(pct(current.regularPrice().subtract(current.price()), current.regularPrice()));
         }
-        if (baseline.size() < thresholds.minimumDays()) {
+        int regularDays = (int) priced.stream().filter(p -> !isFlagged(p)).count();
+        if (regularDays < thresholds.minimumDays()) {
             return new Expected(BadgeType.STILL_LEARNING, current.price(), current.date(), null, null,
-                    baseline.size(), advertised, promotionDays, current.priceReducedSince());
+                    regularDays, advertised, promotionDays, current.priceReducedSince());
         }
 
         int n = baseline.size();
@@ -382,7 +366,7 @@ class BadgeEvaluatorContractTest {
             type = BadgeType.NORMAL;
         }
         BigDecimal exact = pct(diff, usual);
-        return new Expected(type, current.price(), current.date(), usual, oneDecimal(exact), n,
+        return new Expected(type, current.price(), current.date(), usual, oneDecimal(exact), regularDays,
                 advertised, promotionDays, current.priceReducedSince());
     }
 
@@ -401,7 +385,7 @@ class BadgeEvaluatorContractTest {
         assertThat(actual.pricedOn()).as("round %d pricedOn", round).isEqualTo(expected.pricedOn());
         assertSame(actual.usualPrice(), expected.usual(), "usual", round);
         if (expected.type() != BadgeType.NO_CURRENT_PRICE) {
-            assertThat(actual.daysObserved()).as("round %d days", round).isEqualTo(expected.days());
+            assertThat(actual.regularDaysObserved()).as("round %d days", round).isEqualTo(expected.days());
         }
         assertSame(actual.percentBelowUsual(), expected.percent(), "percentBelowUsual", round);
         assertSame(actual.advertisedDiscountPercent(), expected.advertised(), "advertised", round);

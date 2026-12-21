@@ -135,7 +135,7 @@ class BadgeEvaluatorTest {
         assertThat(result.pricedOn()).isEqualTo(TODAY);
         assertThat(result.currentPrice()).isEqualByComparingTo("1.00");
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
     }
 
     @Test
@@ -153,7 +153,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(13);
+        assertThat(result.regularDaysObserved()).isEqualTo(13);
     }
 
     @Test
@@ -163,7 +163,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
     }
 
     @Test
@@ -184,7 +184,7 @@ class BadgeEvaluatorTest {
         assertThat(vienna.pricedOn()).isEqualTo(TODAY);
         assertThat(vienna.badgeType()).isEqualTo(BadgeType.NORMAL);
         assertThat(utc.pricedOn()).isEqualTo(TODAY.minusDays(1));
-        assertThat(utc.daysObserved()).isEqualTo(13);
+        assertThat(utc.regularDaysObserved()).isEqualTo(13);
         assertThat(utc.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
     }
 
@@ -239,7 +239,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(13);
+        assertThat(result.regularDaysObserved()).isEqualTo(13);
     }
 
     @Test
@@ -252,7 +252,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
     }
 
@@ -276,7 +276,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(series("3", "1", "2", "5", "4", "9", "8", "7", "6", "10", "15", "14", "13", "12", "11"));
 
         assertThat(result.usualPrice()).isEqualByComparingTo("8");
-        assertThat(result.daysObserved()).isEqualTo(15);
+        assertThat(result.regularDaysObserved()).isEqualTo(15);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("-37.5");
         assertThat(result.badgeType()).isEqualTo(BadgeType.HIGHER_THAN_USUAL);
     }
@@ -286,7 +286,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(series("1", "2", "3", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "4"));
 
         assertThat(result.usualPrice()).isEqualByComparingTo("7.5");
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("46.7");
         assertThat(result.badgeType()).isEqualTo(BadgeType.GOOD_PRICE);
     }
@@ -315,7 +315,7 @@ class BadgeEvaluatorTest {
 
         BadgeResult result = evaluate(points);
 
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("2.00");
     }
 
@@ -326,7 +326,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(repeated(13, 0, "1.00"));
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(13);
+        assertThat(result.regularDaysObserved()).isEqualTo(13);
         assertThat(result.currentPrice()).isEqualByComparingTo("1.00");
         assertThat(result.pricedOn()).isEqualTo(TODAY);
         assertThat(result.usualPrice()).isNull();
@@ -338,7 +338,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(List.of(priced(0, "1.00")));
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(1);
+        assertThat(result.regularDaysObserved()).isEqualTo(1);
     }
 
     @Test
@@ -351,7 +351,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(10);
+        assertThat(result.regularDaysObserved()).isEqualTo(10);
         assertThat(result.currentPrice()).isEqualByComparingTo("0.50");
         assertThat(result.usualPrice()).isNull();
         assertThat(result.percentBelowUsual()).isNull();
@@ -367,10 +367,25 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isZero();
+        assertThat(result.regularDaysObserved()).isZero();
         assertThat(result.usualPrice()).isNull();
         assertThat(result.promotionDaysPercent()).isEqualByComparingTo("100.0");
         assertThat(result.advertisedDiscountPercent()).isEqualByComparingTo("50.0");
+    }
+
+    @Test
+    void theNormalPriceAfterAnEarlyPromotionIsStillLearningNotHigherThanUsual() {
+        List<PricePoint> points = new ArrayList<>(repeated(6, 8, "1.00"));
+        for (int daysAgo = 7; daysAgo >= 1; daysAgo--) {
+            points.add(promo(daysAgo, "0.50", "1.00"));
+        }
+        points.add(priced(0, "1.00"));
+
+        BadgeResult result = evaluate(points);
+
+        assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
+        assertThat(result.regularDaysObserved()).isEqualTo(7);
+        assertThat(result.usualPrice()).isNull();
     }
 
     @Test
@@ -398,7 +413,7 @@ class BadgeEvaluatorTest {
 
         BadgeResult result = BadgeEvaluator.evaluate(points, thresholds, CLOCK);
 
-        assertThat(result.daysObserved()).isEqualTo(7);
+        assertThat(result.regularDaysObserved()).isEqualTo(7);
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("15.0");
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
@@ -566,7 +581,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("50.0");
         assertThat(result.advertisedDiscountPercent()).isEqualByComparingTo("50.0");
@@ -582,7 +597,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.badgeType()).isEqualTo(BadgeType.GOOD_PRICE);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("50.0");
     }
@@ -591,7 +606,7 @@ class BadgeEvaluatorTest {
     void aPricedDayMarkedFalseEndsThePromotionRunSoEarlierPromotionsStayIn() {
         BadgeResult result = evaluate(earlierPromotionsThenBreakerThenCurrentRun(Boolean.FALSE));
 
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("0.60");
         assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("16.7");
@@ -601,7 +616,7 @@ class BadgeEvaluatorTest {
     void aPricedDayMarkedNullEndsThePromotionRunToo() {
         BadgeResult result = evaluate(earlierPromotionsThenBreakerThenCurrentRun(null));
 
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("0.60");
     }
 
@@ -616,7 +631,7 @@ class BadgeEvaluatorTest {
 
         BadgeResult result = evaluate(points);
 
-        assertThat(result.daysObserved()).isEqualTo(14);
+        assertThat(result.regularDaysObserved()).isEqualTo(14);
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
         assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
     }
@@ -624,15 +639,15 @@ class BadgeEvaluatorTest {
     @Test
     void earlierPromotionsStayInWhenTheCurrentPriceIsNotAPromotion() {
         for (Boolean currentFlag : new Boolean[]{Boolean.FALSE, null}) {
-            List<PricePoint> points = new ArrayList<>(repeated(6, 9, "1.00"));
-            for (int daysAgo = 8; daysAgo >= 1; daysAgo--) {
+            List<PricePoint> points = new ArrayList<>(repeated(13, 16, "1.00"));
+            for (int daysAgo = 15; daysAgo >= 1; daysAgo--) {
                 points.add(promo(daysAgo, "0.50", "1.00"));
             }
             points.add(flagged(0, "0.95", currentFlag));
 
             BadgeResult result = evaluate(points);
 
-            assertThat(result.daysObserved()).as("flag %s", currentFlag).isEqualTo(15);
+            assertThat(result.regularDaysObserved()).as("flag %s", currentFlag).isEqualTo(14);
             assertThat(result.usualPrice()).as("flag %s", currentFlag).isEqualByComparingTo("0.50");
             assertThat(result.badgeType()).as("flag %s", currentFlag).isEqualTo(BadgeType.HIGHER_THAN_USUAL);
             assertThat(result.percentBelowUsual()).as("flag %s", currentFlag).isEqualByComparingTo("-90.0");
@@ -697,7 +712,7 @@ class BadgeEvaluatorTest {
         BadgeResult result = evaluate(points);
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(9);
+        assertThat(result.regularDaysObserved()).isEqualTo(9);
         assertThat(result.promotionDaysPercent()).isEqualByComparingTo("35.7");
     }
 
@@ -775,7 +790,7 @@ class BadgeEvaluatorTest {
         BadgeResult claimed = evaluate(with);
 
         assertThat(claimed.badgeType()).isEqualTo(plain.badgeType());
-        assertThat(claimed.daysObserved()).isEqualTo(plain.daysObserved());
+        assertThat(claimed.regularDaysObserved()).isEqualTo(plain.regularDaysObserved());
         assertThat(claimed.usualPrice()).isEqualByComparingTo(plain.usualPrice());
         assertThat(claimed.percentBelowUsual()).isEqualByComparingTo(plain.percentBelowUsual());
     }
@@ -816,7 +831,7 @@ class BadgeEvaluatorTest {
             seen.merge(base.badgeType(), 1, Integer::sum);
 
             assertThat(other.badgeType()).as("round %d type", round).isEqualTo(base.badgeType());
-            assertThat(other.daysObserved()).as("round %d days", round).isEqualTo(base.daysObserved());
+            assertThat(other.regularDaysObserved()).as("round %d days", round).isEqualTo(base.regularDaysObserved());
             assertSameValue(other.percentBelowUsual(), base.percentBelowUsual(), "below usual", round);
             assertSameValue(other.advertisedDiscountPercent(), base.advertisedDiscountPercent(), "advertised", round);
             assertSameValue(other.promotionDaysPercent(), base.promotionDaysPercent(), "promotion days", round);
@@ -890,10 +905,10 @@ class BadgeEvaluatorTest {
         return points;
     }
 
-    /** 13 old promotion days at 0.60, one unmarked day at 1.00, then a current promotion run at 0.50. */
+    /** 13 normal days at 1.00, 16 promotion days at 0.60, one breaker day at 1.00, then a current promotion run at 0.50. */
     private static List<PricePoint> earlierPromotionsThenBreakerThenCurrentRun(Boolean breakerFlag) {
-        List<PricePoint> points = new ArrayList<>();
-        for (int daysAgo = 17; daysAgo >= 5; daysAgo--) {
+        List<PricePoint> points = new ArrayList<>(repeated(13, 21, "1.00"));
+        for (int daysAgo = 20; daysAgo >= 5; daysAgo--) {
             points.add(promo(daysAgo, "0.60", "1.00"));
         }
         points.add(flagged(4, "1.00", breakerFlag));

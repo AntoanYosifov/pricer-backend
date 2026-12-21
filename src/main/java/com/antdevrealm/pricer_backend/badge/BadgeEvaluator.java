@@ -25,6 +25,8 @@ public final class BadgeEvaluator {
     /**
      * The newest price point in the window is the current price. While it is a promotion, the days of that promotion are
      * left out of the usual price: a long promotion would otherwise become its own usual price and read as normal.
+     * Only days without a promotion count towards the minimum: after an early promotion, the normal price would otherwise
+     * read as higher than usual.
      *
      * @throws IllegalArgumentException if two price points share a date, also outside the window
      */
@@ -40,8 +42,9 @@ public final class BadgeEvaluator {
         PricePoint currentPricePoint = pricedPricePoints.getFirst();
         BigDecimal advertisedDiscountPercent = advertisedDiscountPercent(currentPricePoint);
         BigDecimal promotionDaysPercent = promotionDaysPercent(pricedPricePoints, badgeThresholds.minimumDays());
-        if (usualPricePoints.size() < badgeThresholds.minimumDays()) {
-            return BadgeResult.stillLearning(currentPricePoint, usualPricePoints.size(), advertisedDiscountPercent,
+        int regularDaysObserved = countRegularDays(pricedPricePoints);
+        if (regularDaysObserved < badgeThresholds.minimumDays()) {
+            return BadgeResult.stillLearning(currentPricePoint, regularDaysObserved, advertisedDiscountPercent,
                     promotionDaysPercent);
         }
 
@@ -53,7 +56,7 @@ public final class BadgeEvaluator {
                 currentPricePoint.date(),
                 usualPrice,
                 percentBelow(usualPrice, currentPrice),
-                usualPricePoints.size(),
+                regularDaysObserved,
                 advertisedDiscountPercent,
                 promotionDaysPercent,
                 currentPricePoint.priceReducedSince());
@@ -78,6 +81,10 @@ public final class BadgeEvaluator {
 
     private static List<PricePoint> withoutCurrentPromotion(List<PricePoint> pricedPricePoints) {
         return pricedPricePoints.stream().dropWhile(PricePoint::isKnownPromotion).toList();
+    }
+
+    private static int countRegularDays(List<PricePoint> pricedPricePoints) {
+        return (int) pricedPricePoints.stream().filter(pricePoint -> !pricePoint.isKnownPromotion()).count();
     }
 
     private static BadgeType judge(BigDecimal currentPrice, BigDecimal usualPrice, BigDecimal lowestPrice,
