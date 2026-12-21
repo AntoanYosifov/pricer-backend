@@ -35,7 +35,7 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
 	testImplementation 'org.testcontainers:testcontainers-postgresql'
-	testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
+	testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
 	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
 	testImplementation 'com.github.javaparser:javaparser-core:3.29.0'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
