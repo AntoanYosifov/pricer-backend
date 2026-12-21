@@ -51,6 +51,7 @@ class ArchitectureTest {
     private static final String CATALOG = ROOT + ".catalog..";
     private static final String PRICE = ROOT + ".price..";
     private static final String INGESTION = ROOT + ".ingestion..";
+    private static final String BADGE = ROOT + ".badge..";
 
     private static final JavaClasses PRODUCTION_CODE = new ClassFileImporter()
             .withImportOption(new ImportOption.DoNotIncludeTests())
@@ -76,10 +77,19 @@ class ArchitectureTest {
 
     @Test
     void badgeIsPlainJava() {
-        classes().that().resideInAPackage(ROOT + ".badge..")
-                .should().onlyDependOnClassesThat().resideInAnyPackage(ROOT + ".badge..", "java..")
+        classes().that().resideInAPackage(BADGE)
+                .should().onlyDependOnClassesThat().resideInAnyPackage(BADGE, "java..")
                 .because("the badge is a pure function, so every rule can be tested without Spring or a database. "
                         + "Fix: let the caller load the data and pass it in as PricePoints")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void factsAreStoredWithoutTheBadge() {
+        noClasses().that().resideInAnyPackage(CATALOG, PRICE, INGESTION)
+                .should().dependOnClassesThat().resideInAPackage(BADGE)
+                .because("we store facts and compute judgments, so a wrong rule can be fixed for the whole history. "
+                        + "Fix: call the badge where the answer is shown")
                 .check(PRODUCTION_CODE);
     }
 
