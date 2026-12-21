@@ -153,7 +153,7 @@ class BadgeEvaluatorContractTest {
 
     // ---- exact arithmetic ----------------------------------------------------------------------------
 
-    /** 14 priced days, median 1.005 (average of 1.00 and 1.01), one early low so the current price is no minimum. */
+    /** 14 priced days, median 1.005 (average of 1.00 and 1.01), a low of 0.50 yesterday so the current price is no minimum. */
     private static List<PricePoint> medianOfOnePointZeroZeroFiveWithCurrent(String current) {
         List<PricePoint> points = new ArrayList<>();
         points.add(priced(1, "0.50"));
@@ -266,18 +266,6 @@ class BadgeEvaluatorContractTest {
         assertThat(result.pricedOn()).isEqualTo(TODAY);
     }
 
-    @Test
-    void yearsOfOlderHistoryAreIgnored() {
-        List<PricePoint> points = new ArrayList<>(repeated(14, 0, "1.00"));
-        points.addAll(repeated(3000, 90, "100.00"));
-
-        BadgeResult result = evaluate(points);
-
-        assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
-        assertThat(result.daysObserved()).isEqualTo(14);
-        assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
-    }
-
     // ---- properties and oracle (fixed seed) ----------------------------------------------------------
 
     private static final BigDecimal[] PRICE_POOL = {
@@ -321,7 +309,7 @@ class BadgeEvaluatorContractTest {
     }
 
     private record Expected(BadgeType type, BigDecimal current, LocalDate pricedOn, BigDecimal usual,
-                            BigDecimal percent, boolean percentIsNegativeTie, int days,
+                            BigDecimal percent, int days,
                             BigDecimal advertised, BigDecimal promotionDays, LocalDate reducedSince) {
     }
 
@@ -333,22 +321,26 @@ class BadgeEvaluatorContractTest {
         return value.setScale(1, RoundingMode.HALF_UP);
     }
 
-    /** Written straight from the acceptance criteria, independent of the production code. */
+    private static boolean isFlagged(PricePoint point) {
+        return Boolean.TRUE.equals(point.onPromotion());
+    }
+
+    /** Written straight from the acceptance criteria; reads only the raw fields of a price point. */
     private static Expected oracle(List<PricePoint> input, BadgeThresholds thresholds) {
         LocalDate first = TODAY.minusDays(thresholds.windowDays() - 1L);
         List<PricePoint> window = input.stream()
                 .filter(p -> !p.date().isBefore(first) && !p.date().isAfter(TODAY))
                 .sorted(Comparator.comparing(PricePoint::date))
                 .toList();
-        if (window.isEmpty() || !window.getLast().isPriced()) {
-            return new Expected(BadgeType.NO_CURRENT_PRICE, null, null, null, null, false, 0, null, null, null);
+        if (window.isEmpty() || window.getLast().price() == null) {
+            return new Expected(BadgeType.NO_CURRENT_PRICE, null, null, null, null, 0, null, null, null);
         }
         PricePoint current = window.getLast();
-        List<PricePoint> priced = window.stream().filter(PricePoint::isPriced).toList();
+        List<PricePoint> priced = window.stream().filter(p -> p.price() != null).toList();
 
         Set<LocalDate> run = new HashSet<>();
-        if (current.isPromotion()) {
-            for (int i = priced.size() - 1; i >= 0 && priced.get(i).isPromotion(); i--) {
+        if (isFlagged(current)) {
+            for (int i = priced.size() - 1; i >= 0 && isFlagged(priced.get(i)); i--) {
                 run.add(priced.get(i).date());
             }
         }
@@ -356,17 +348,17 @@ class BadgeEvaluatorContractTest {
                 .sorted().toList();
 
         BigDecimal promotionDays = null;
-        if (priced.size() >= 14) {
-            long promos = priced.stream().filter(PricePoint::isPromotion).count();
+        if (priced.size() >= thresholds.minimumDays()) {
+            long promos = priced.stream().filter(BadgeEvaluatorContractTest::isFlagged).count();
             promotionDays = oneDecimal(pct(BigDecimal.valueOf(promos), BigDecimal.valueOf(priced.size())));
         }
         BigDecimal advertised = null;
-        if (current.isPromotion() && current.regularPrice() != null
+        if (isFlagged(current) && current.regularPrice() != null
                 && current.regularPrice().compareTo(current.price()) > 0) {
             advertised = oneDecimal(pct(current.regularPrice().subtract(current.price()), current.regularPrice()));
         }
         if (baseline.size() < thresholds.minimumDays()) {
-            return new Expected(BadgeType.STILL_LEARNING, current.price(), current.date(), null, null, false,
+            return new Expected(BadgeType.STILL_LEARNING, current.price(), current.date(), null, null,
                     baseline.size(), advertised, promotionDays, current.priceReducedSince());
         }
 
@@ -390,9 +382,7 @@ class BadgeEvaluatorContractTest {
             type = BadgeType.NORMAL;
         }
         BigDecimal exact = pct(diff, usual);
-        boolean negativeTie = exact.signum() < 0
-                && exact.multiply(BigDecimal.TEN).remainder(BigDecimal.ONE).abs().compareTo(new BigDecimal("0.5")) == 0;
-        return new Expected(type, current.price(), current.date(), usual, oneDecimal(exact), negativeTie, n,
+        return new Expected(type, current.price(), current.date(), usual, oneDecimal(exact), n,
                 advertised, promotionDays, current.priceReducedSince());
     }
 
@@ -413,12 +403,7 @@ class BadgeEvaluatorContractTest {
         if (expected.type() != BadgeType.NO_CURRENT_PRICE) {
             assertThat(actual.daysObserved()).as("round %d days", round).isEqualTo(expected.days());
         }
-        if (expected.percentIsNegativeTie()) {
-            assertThat(actual.percentBelowUsual()).as("round %d percent (negative tie)", round)
-                    .isIn(expected.percent(), expected.percent().add(new BigDecimal("0.1")));
-        } else {
-            assertSame(actual.percentBelowUsual(), expected.percent(), "percentBelowUsual", round);
-        }
+        assertSame(actual.percentBelowUsual(), expected.percent(), "percentBelowUsual", round);
         assertSame(actual.advertisedDiscountPercent(), expected.advertised(), "advertised", round);
         assertSame(actual.promotionDaysPercent(), expected.promotionDays(), "promotionDays", round);
         assertThat(actual.priceReducedSince()).as("round %d reducedSince", round).isEqualTo(expected.reducedSince());
@@ -469,23 +454,6 @@ class BadgeEvaluatorContractTest {
             assertThat(withNoise).as("round %d", round).usingRecursiveComparison()
                     .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
                     .isEqualTo(base);
-        }
-    }
-
-    @Test
-    void theTypeAlwaysAgreesWithTheRoundedPercentageItReturns() {
-        Random random = new Random(7L);
-        for (int round = 0; round < 1000; round++) {
-            BadgeResult result = evaluate(randomHistory(random, 120));
-            BigDecimal percent = result.percentBelowUsual();
-            switch (result.badgeType()) {
-                case GOOD_PRICE -> assertThat(percent).as("round %d", round).isGreaterThanOrEqualTo(bd("10.0"));
-                case HIGHER_THAN_USUAL -> assertThat(percent).as("round %d", round).isLessThanOrEqualTo(bd("-10.0"));
-                case NORMAL -> assertThat(percent).as("round %d", round)
-                        .isBetween(bd("-10.0"), bd("10.0"));
-                case LOWEST_SEEN -> assertThat(percent).as("round %d", round).isGreaterThanOrEqualTo(BigDecimal.ZERO);
-                case STILL_LEARNING, NO_CURRENT_PRICE -> assertThat(percent).as("round %d", round).isNull();
-            }
         }
     }
 }

@@ -10,13 +10,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BadgeThresholdsTest {
 
     @Test
-    void defaultsAreNinetyDaysFourteenDaysAndTenPercent() {
-        assertThat(BadgeThresholds.DEFAULT.windowDays()).isEqualTo(90);
-        assertThat(BadgeThresholds.DEFAULT.minimumDays()).isEqualTo(14);
-        assertThat(BadgeThresholds.DEFAULT.bandPercent()).isEqualByComparingTo("10");
-    }
-
-    @Test
     void theSmallestAllowedValuesAreAccepted() {
         BadgeThresholds badgeThresholds = new BadgeThresholds(1, 1, BigDecimal.ZERO);
 

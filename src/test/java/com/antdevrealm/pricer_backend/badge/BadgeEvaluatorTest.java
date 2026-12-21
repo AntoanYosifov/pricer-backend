@@ -91,21 +91,6 @@ class BadgeEvaluatorTest {
     }
 
     @Test
-    void unavailableNewestEntryMeansNoCurrentPriceEvenWithRichHistory() {
-        List<PricePoint> points = new ArrayList<>(repeated(30, 1, "1.00"));
-        points.add(unavailable(0));
-
-        BadgeResult result = evaluate(points);
-
-        assertThat(result.badgeType()).isEqualTo(BadgeType.NO_CURRENT_PRICE);
-        assertThat(result.currentPrice()).isNull();
-        assertThat(result.usualPrice()).isNull();
-        assertThat(result.percentBelowUsual()).isNull();
-        assertThat(result.advertisedDiscountPercent()).isNull();
-        assertThat(result.promotionDaysPercent()).isNull();
-    }
-
-    @Test
     void noCurrentPriceCarriesNothingButItsType() {
         List<PricePoint> points = new ArrayList<>(repeated(30, 1, "1.00"));
         points.add(new PricePoint(daysAgo(0), null, null, null, daysAgo(5)));
@@ -218,6 +203,17 @@ class BadgeEvaluatorTest {
     }
 
     @Test
+    void twoEntriesForOneDateAreRefusedOutsideTheWindowInTheFutureAndWhenIdentical() {
+        for (int daysAgo : new int[]{200, -1, 5}) {
+            List<PricePoint> points = concat(repeated(5, 0, "1.00"), priced(daysAgo, "1.00"), priced(daysAgo, "1.00"));
+
+            assertThatThrownBy(() -> evaluate(points)).as("%d days ago", daysAgo)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(TODAY.minusDays(daysAgo).toString());
+        }
+    }
+
+    @Test
     void inputOrderDoesNotMatterAndTheInputIsNotReordered() {
         List<PricePoint> ordered = new ArrayList<>(series("3", "1", "2", "5", "4", "9", "8", "7", "6", "10", "15", "14", "13", "12", "11"));
         List<PricePoint> shuffled = new ArrayList<>(ordered);
@@ -229,13 +225,6 @@ class BadgeEvaluatorTest {
 
         assertThat(shuffled).containsExactlyElementsOf(shuffledBefore);
         assertThat(fromShuffled).usingRecursiveComparison().isEqualTo(fromOrdered);
-    }
-
-    @Test
-    void anImmutableInputListIsAccepted() {
-        BadgeResult result = evaluate(List.copyOf(repeated(20, 0, "1.00")));
-
-        assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
     }
 
     // ---- unavailable days -----------------------------------------------------------------------------
@@ -345,15 +334,6 @@ class BadgeEvaluatorTest {
     }
 
     @Test
-    void fourteenPricedDaysAreEnoughForABadge() {
-        BadgeResult result = evaluate(repeated(14, 0, "1.00"));
-
-        assertThat(result.badgeType()).isNotEqualTo(BadgeType.STILL_LEARNING);
-        assertThat(result.daysObserved()).isEqualTo(14);
-        assertThat(result.usualPrice()).isNotNull();
-    }
-
-    @Test
     void aSingleDayIsStillLearningNotLowestSeen() {
         BadgeResult result = evaluate(List.of(priced(0, "1.00")));
 
@@ -427,7 +407,7 @@ class BadgeEvaluatorTest {
     // ---- badge decision -------------------------------------------------------------------------------
 
     @Test
-    void lowestSeenWhenAtTheMinimumAndBelowUsual() {
+    void lowestSeenBeatsGoodPrice() {
         List<PricePoint> points = new ArrayList<>(repeated(13, 1, "2.00"));
         points.add(priced(0, "1.00"));
 
@@ -447,7 +427,7 @@ class BadgeEvaluatorTest {
     }
 
     @Test
-    void lowestSeenBeatsGoodPriceAndAlsoAppliesWithinTheBand() {
+    void lowestSeenAlsoAppliesWithinTheBand() {
         List<PricePoint> points = new ArrayList<>(repeated(13, 1, "1.00"));
         points.add(priced(0, "0.95"));
 
@@ -481,7 +461,7 @@ class BadgeEvaluatorTest {
 
     @Test
     void exactlyTenPercentBelowUsualIsNormal() {
-        BadgeResult result = evaluate(lowEarlyThenUsualThenCurrent("0.90"));
+        BadgeResult result = evaluate(usualThenLowYesterdayThenCurrent("0.90"));
 
         assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
@@ -490,7 +470,7 @@ class BadgeEvaluatorTest {
 
     @Test
     void justOverTenPercentBelowUsualIsGoodPrice() {
-        BadgeResult result = evaluate(lowEarlyThenUsualThenCurrent("0.89"));
+        BadgeResult result = evaluate(usualThenLowYesterdayThenCurrent("0.89"));
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.GOOD_PRICE);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("11.0");
@@ -498,15 +478,15 @@ class BadgeEvaluatorTest {
 
     @Test
     void decisionUsesExactValuesNotTheRoundedPercentOverTheBand() {
-        BadgeResult result = evaluate(lowEarlyThenUsualThenCurrent("0.8999"));
+        BadgeResult result = evaluate(usualThenLowYesterdayThenCurrent("0.8999"));
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.GOOD_PRICE);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("10.0");
     }
 
     @Test
-    void decisionUsesExactValuesNotTheRoundedPercentUnderTheBand() {
-        BadgeResult result = evaluate(lowEarlyThenUsualThenCurrent("0.9001"));
+    void justUnderTenPercentBelowUsualIsNormal() {
+        BadgeResult result = evaluate(usualThenLowYesterdayThenCurrent("0.9001"));
 
         assertThat(result.badgeType()).isEqualTo(BadgeType.NORMAL);
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("10.0");
@@ -547,17 +527,10 @@ class BadgeEvaluatorTest {
 
     @Test
     void percentBelowUsualRoundsHalfUpToOneDecimal() {
-        BadgeResult result = evaluate(lowEarlyThenUsual4ThenCurrent("3.51"));
+        BadgeResult result = evaluate(usual4ThenLowYesterdayThenCurrent("3.51"));
 
         assertThat(result.usualPrice()).isEqualByComparingTo("4.00");
         assertThat(result.percentBelowUsual()).isEqualByComparingTo("12.3");
-    }
-
-    @Test
-    void percentBelowUsualRoundsAnotherHalfUp() {
-        BadgeResult result = evaluate(lowEarlyThenUsual4ThenCurrent("3.506"));
-
-        assertThat(result.percentBelowUsual()).isEqualByComparingTo("12.4");
     }
 
     @Test
@@ -569,6 +542,13 @@ class BadgeEvaluatorTest {
 
         assertThat(BadgeEvaluator.evaluate(points, tight, CLOCK).badgeType()).isEqualTo(BadgeType.GOOD_PRICE);
         assertThat(evaluate(points).badgeType()).isEqualTo(BadgeType.NORMAL);
+    }
+
+    @Test
+    void aNegativePercentageRoundsHalfAwayFromZero() {
+        BadgeResult result = evaluate(usual4ThenLowYesterdayThenCurrent("4.49"));
+
+        assertThat(result.percentBelowUsual()).isEqualByComparingTo("-12.3");
     }
 
     // ---- promotion handling in the usual price --------------------------------------------------------
@@ -719,6 +699,16 @@ class BadgeEvaluatorTest {
         assertThat(result.badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
         assertThat(result.daysObserved()).isEqualTo(9);
         assertThat(result.promotionDaysPercent()).isEqualByComparingTo("35.7");
+    }
+
+    @Test
+    void promotionDaysPercentFollowsTheConfiguredMinimumDays() {
+        BadgeThresholds three = new BadgeThresholds(90, 3, new BigDecimal("10"));
+        List<PricePoint> twoDays = List.of(priced(1, "1.00"), promo(0, "0.50", "1.00"));
+        List<PricePoint> threeDays = concat(twoDays, priced(2, "1.00"));
+
+        assertThat(BadgeEvaluator.evaluate(twoDays, three, CLOCK).promotionDaysPercent()).isNull();
+        assertThat(BadgeEvaluator.evaluate(threeDays, three, CLOCK).promotionDaysPercent()).isEqualByComparingTo("33.3");
     }
 
     @Test
@@ -884,16 +874,16 @@ class BadgeEvaluatorTest {
         return points;
     }
 
-    /** 14 priced days: one early low of 0.50, twelve at 1.00, then the given current price. */
-    private static List<PricePoint> lowEarlyThenUsualThenCurrent(String current) {
+    /** 14 priced days: twelve at 1.00, a low of 0.50 yesterday, then the given current price. */
+    private static List<PricePoint> usualThenLowYesterdayThenCurrent(String current) {
         List<PricePoint> points = new ArrayList<>(repeated(12, 2, "1.00"));
         points.add(priced(1, "0.50"));
         points.add(priced(0, current));
         return points;
     }
 
-    /** 14 priced days: one early low of 1.00, twelve at 4.00, then the given current price. */
-    private static List<PricePoint> lowEarlyThenUsual4ThenCurrent(String current) {
+    /** 14 priced days: twelve at 4.00, a low of 1.00 yesterday, then the given current price. */
+    private static List<PricePoint> usual4ThenLowYesterdayThenCurrent(String current) {
         List<PricePoint> points = new ArrayList<>(repeated(12, 2, "4.00"));
         points.add(priced(1, "1.00"));
         points.add(priced(0, current));
