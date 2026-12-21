@@ -22,30 +22,40 @@ public final class BadgeEvaluator {
     private BadgeEvaluator() {
     }
 
+    /**
+     * The newest price point in the window is the current price. While it is a promotion, the days of that promotion are
+     * left out of the usual price: a long promotion would otherwise become its own usual price and read as normal.
+     *
+     * @throws IllegalArgumentException if two price points share a date, also outside the window
+     */
     public static BadgeResult evaluate(List<PricePoint> pricePoints, BadgeThresholds badgeThresholds, Clock clock) {
         requireOnePerDate(pricePoints);
         List<PricePoint> newestFirstPricePoints = inWindow(pricePoints, badgeThresholds.windowDays(), LocalDate.now(clock));
         if (newestFirstPricePoints.isEmpty() || !newestFirstPricePoints.getFirst().isPriced()) {
-            return new BadgeResult(BadgeType.NO_CURRENT_PRICE, null, null, null, null, 0, null, null, null);
+            return BadgeResult.noCurrentPrice();
         }
 
-        PricePoint currentPricePoint = newestFirstPricePoints.getFirst();
         List<PricePoint> pricedPricePoints = newestFirstPricePoints.stream().filter(PricePoint::isPriced).toList();
         List<PricePoint> usualPricePoints = withoutCurrentPromotion(pricedPricePoints);
+        PricePoint currentPricePoint = pricedPricePoints.getFirst();
+        BigDecimal advertisedDiscountPercent = advertisedDiscountPercent(currentPricePoint);
+        BigDecimal promotionDaysPercent = promotionDaysPercent(pricedPricePoints, badgeThresholds.minimumDays());
+        if (usualPricePoints.size() < badgeThresholds.minimumDays()) {
+            return BadgeResult.stillLearning(currentPricePoint, usualPricePoints.size(), advertisedDiscountPercent,
+                    promotionDaysPercent);
+        }
 
         BigDecimal currentPrice = currentPricePoint.price();
-        boolean canJudge = usualPricePoints.size() >= badgeThresholds.minimumDays();
-        BigDecimal usualPrice = canJudge ? median(usualPricePoints) : null;
+        BigDecimal usualPrice = median(usualPricePoints);
         return new BadgeResult(
-                canJudge ? judge(currentPrice, usualPrice, lowest(pricedPricePoints), badgeThresholds.bandPercent())
-                        : BadgeType.STILL_LEARNING,
+                judge(currentPrice, usualPrice, lowest(pricedPricePoints), badgeThresholds.bandPercent()),
                 currentPrice,
                 currentPricePoint.date(),
                 usualPrice,
-                canJudge ? percentBelow(usualPrice, currentPrice) : null,
+                percentBelow(usualPrice, currentPrice),
                 usualPricePoints.size(),
-                advertisedDiscountPercent(currentPricePoint),
-                promotionDaysPercent(pricedPricePoints, badgeThresholds.minimumDays()),
+                advertisedDiscountPercent,
+                promotionDaysPercent,
                 currentPricePoint.priceReducedSince());
     }
 
@@ -66,23 +76,26 @@ public final class BadgeEvaluator {
                 .toList();
     }
 
-    // Otherwise a long promotion pulls the median down to itself and reads as normal.
-    private static List<PricePoint> withoutCurrentPromotion(List<PricePoint> newestFirstPricePoints) {
-        return newestFirstPricePoints.stream().dropWhile(PricePoint::isPromotion).toList();
+    private static List<PricePoint> withoutCurrentPromotion(List<PricePoint> pricedPricePoints) {
+        return pricedPricePoints.stream().dropWhile(PricePoint::isKnownPromotion).toList();
     }
 
     private static BadgeType judge(BigDecimal currentPrice, BigDecimal usualPrice, BigDecimal lowestPrice,
                                    BigDecimal bandPercent) {
-        BigDecimal belowUsual = usualPrice.subtract(currentPrice);
-        // A price that never changes is always at its own minimum, so the minimum alone proves nothing.
-        if (currentPrice.compareTo(lowestPrice) <= 0 && belowUsual.signum() > 0) {
+        boolean isBelowUsual = currentPrice.compareTo(usualPrice) < 0;
+        boolean isLowest = currentPrice.compareTo(lowestPrice) <= 0;
+        if (isLowest && isBelowUsual) {
             return BadgeType.LOWEST_SEEN;
         }
-        boolean isOutsideBand = belowUsual.abs().multiply(HUNDRED).compareTo(usualPrice.multiply(bandPercent)) > 0;
-        if (!isOutsideBand) {
+        if (isWithinBand(currentPrice, usualPrice, bandPercent)) {
             return BadgeType.NORMAL;
         }
-        return belowUsual.signum() > 0 ? BadgeType.GOOD_PRICE : BadgeType.HIGHER_THAN_USUAL;
+        return isBelowUsual ? BadgeType.GOOD_PRICE : BadgeType.HIGHER_THAN_USUAL;
+    }
+
+    private static boolean isWithinBand(BigDecimal currentPrice, BigDecimal usualPrice, BigDecimal bandPercent) {
+        BigDecimal difference = usualPrice.subtract(currentPrice).abs();
+        return difference.multiply(HUNDRED).compareTo(usualPrice.multiply(bandPercent)) <= 0;
     }
 
     private static BigDecimal median(List<PricePoint> pricePoints) {
@@ -100,7 +113,7 @@ public final class BadgeEvaluator {
 
     private static BigDecimal advertisedDiscountPercent(PricePoint pricePoint) {
         BigDecimal regularPrice = pricePoint.regularPrice();
-        if (!pricePoint.isPromotion() || regularPrice == null || regularPrice.compareTo(pricePoint.price()) <= 0) {
+        if (!pricePoint.isKnownPromotion() || regularPrice == null || regularPrice.compareTo(pricePoint.price()) <= 0) {
             return null;
         }
         return percentBelow(regularPrice, pricePoint.price());
@@ -110,7 +123,7 @@ public final class BadgeEvaluator {
         if (pricePoints.size() < minimumDays) {
             return null;
         }
-        long promotionDays = pricePoints.stream().filter(PricePoint::isPromotion).count();
+        long promotionDays = pricePoints.stream().filter(PricePoint::isKnownPromotion).count();
         return percent(BigDecimal.valueOf(promotionDays), BigDecimal.valueOf(pricePoints.size()));
     }
 

@@ -39,11 +39,11 @@ class PricePointTest {
     }
 
     @Test
-    void onlyAnExplicitTrueFlagIsAPromotion() {
+    void onlyAnExplicitTrueFlagIsAKnownPromotion() {
         BigDecimal price = new BigDecimal("1.00");
 
-        assertThat(new PricePoint(DATE, price, null, Boolean.TRUE, null).isPromotion()).isTrue();
-        assertThat(new PricePoint(DATE, price, null, Boolean.FALSE, null).isPromotion()).isFalse();
-        assertThat(new PricePoint(DATE, price, null, null, null).isPromotion()).isFalse();
+        assertThat(new PricePoint(DATE, price, null, Boolean.TRUE, null).isKnownPromotion()).isTrue();
+        assertThat(new PricePoint(DATE, price, null, Boolean.FALSE, null).isKnownPromotion()).isFalse();
+        assertThat(new PricePoint(DATE, price, null, null, null).isKnownPromotion()).isFalse();
     }
 }

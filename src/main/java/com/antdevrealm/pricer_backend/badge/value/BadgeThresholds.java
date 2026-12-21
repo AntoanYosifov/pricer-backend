@@ -5,8 +5,6 @@ import java.util.Objects;
 
 public record BadgeThresholds(int windowDays, int minimumDays, BigDecimal bandPercent) {
 
-    public static final BadgeThresholds DEFAULT = new BadgeThresholds(90, 14, new BigDecimal("10"));
-
     public BadgeThresholds {
         Objects.requireNonNull(bandPercent, "bandPercent");
         if (minimumDays < 1) {

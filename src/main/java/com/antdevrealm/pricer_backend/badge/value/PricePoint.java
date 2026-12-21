@@ -22,7 +22,7 @@ public record PricePoint(
         return price != null;
     }
 
-    public boolean isPromotion() {
+    public boolean isKnownPromotion() {
         return Boolean.TRUE.equals(onPromotion);
     }
 }
