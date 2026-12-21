@@ -108,6 +108,7 @@ The code in `com.antdevrealm.pricer_backend` is grouped by what it does:
 |---|---|
 | `catalog` | Retailers, outlets, categories and products, plus the loader for [`products.yaml`](src/main/resources/seed/products.yaml) |
 | `price` | The recorded prices |
+| `badge` | Judges a price against its own history: plain Java, no Spring, no database |
 | `ingestion` | The price run: source client, parser, archive, writer, schedule and monitoring |
 | `config` | Shared setup, such as the clock |
 
