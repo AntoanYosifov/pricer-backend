@@ -75,6 +75,15 @@ class ArchitectureTest {
     }
 
     @Test
+    void badgeIsPlainJava() {
+        classes().that().resideInAPackage(ROOT + ".badge..")
+                .should().onlyDependOnClassesThat().resideInAnyPackage(ROOT + ".badge..", "java..")
+                .because("the badge is a pure function, so every rule can be tested without Spring or a database. "
+                        + "Fix: let the caller load the data and pass it in as PricePoints")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
     void sparAdapterDoesNotTouchTheDatabase() {
         noClasses().that().resideInAPackage(ROOT + ".ingestion.spar..")
                 .should().dependOnClassesThat(resideInAnyPackage(
