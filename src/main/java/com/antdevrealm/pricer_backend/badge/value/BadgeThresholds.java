@@ -3,11 +3,6 @@ package com.antdevrealm.pricer_backend.badge.value;
 import java.math.BigDecimal;
 import java.util.Objects;
 
-/**
- * @param windowDays  how many days of history count, today included
- * @param minimumDays how many days the usual price needs before we judge
- * @param bandPercent how far from the usual price still reads as normal
- */
 public record BadgeThresholds(int windowDays, int minimumDays, BigDecimal bandPercent) {
 
     public static final BadgeThresholds DEFAULT = new BadgeThresholds(90, 14, new BigDecimal("10"));

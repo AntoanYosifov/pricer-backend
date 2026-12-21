@@ -13,7 +13,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Judges the newest price of one product in one store against that store's own history. */
 public final class BadgeEvaluator {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
