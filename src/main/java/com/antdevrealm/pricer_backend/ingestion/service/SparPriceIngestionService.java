@@ -44,7 +44,7 @@ public class SparPriceIngestionService {
     private final OutletRepository outletRepo;
     private final RetailerProductRepository retailerProductRepo;
     private final IngestionRunRepository ingestionRunRepo;
-    private final TransactionTemplate tx;
+    private final TransactionTemplate newTransaction;
     private final HeartbeatClient heartbeatClient;
     private final Clock clock;
 
@@ -63,8 +63,8 @@ public class SparPriceIngestionService {
         this.outletRepo = outletRepo;
         this.retailerProductRepo = retailerProductRepo;
         this.ingestionRunRepo = ingestionRunRepo;
-        this.tx = new TransactionTemplate(transactionManager);
-        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.newTransaction = new TransactionTemplate(transactionManager);
+        this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.heartbeatClient = heartbeatClient;
         this.clock = clock;
     }
@@ -73,7 +73,7 @@ public class SparPriceIngestionService {
         heartbeatClient.started();
         StartedRun startedRun;
         try {
-            startedRun = tx.execute(status -> start());
+            startedRun = newTransaction.execute(status -> start());
         } catch (Throwable e) {
             heartbeatClient.failed(null, null, FailureReason.typesOf(e).text());
             throw e;
@@ -82,9 +82,9 @@ public class SparPriceIngestionService {
         FetchProgress fetchProgress = new FetchProgress();
         RunResult runResult;
         try {
-            RunContext runContext = tx.execute(status -> loadContext(startedRun));
+            RunContext runContext = newTransaction.execute(status -> loadContext(startedRun));
             String stopReason = sparPriceFetchService.fetchAll(runContext, fetchProgress);
-            runResult = tx.execute(status -> finish(runContext, fetchProgress, stopReason));
+            runResult = newTransaction.execute(status -> finish(runContext, fetchProgress, stopReason));
         } catch (Throwable e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -150,7 +150,8 @@ public class SparPriceIngestionService {
 
     private void recordFailure(UUID runId, FetchProgress fetchProgress, Throwable cause) {
         try {
-            tx.executeWithoutResult(status -> load(runId, fetchProgress).fail(clock.instant(), FailureReason.of(cause),
+            newTransaction.executeWithoutResult(status -> load(runId, fetchProgress).fail(clock.instant(),
+                    FailureReason.of(cause),
                     new RunCounts(fetchProgress.seen, null, fetchProgress.failed, fetchProgress.warnings)));
             log.error("Spar price run {} failed", runId, cause);
         } catch (Throwable recordingFailure) {
