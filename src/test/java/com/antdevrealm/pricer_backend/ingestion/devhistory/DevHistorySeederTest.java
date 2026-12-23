@@ -11,6 +11,7 @@ import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatProperties;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.run.SparPriceSchedule;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,12 +67,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DevHistorySeederTest {
 
     @TestConfiguration(proxyBeanMethods = false)
-    static class DevDatabase {
+    static class DevContainer {
 
         @Bean
         @ServiceConnection
         PostgreSQLContainer devPostgresContainer() {
-            return new PostgreSQLContainer("postgres:17-alpine").withDatabaseName(DevHistorySeeder.DEV_DATABASE);
+            return new PostgreSQLContainer("postgres:17-alpine").withDatabaseName(DevDatabase.NAME);
         }
     }
 
@@ -336,7 +337,7 @@ class DevHistorySeederTest {
         int invented = count("price_observation");
         jdbc.execute("TRUNCATE retailer, outlet, category, product, retailer_product, ingestion_run, price_observation");
 
-        startDevApp(DevHistorySeeder.DEV_DATABASE).close();
+        startDevApp(DevDatabase.NAME).close();
 
         assertThat(count("product")).isEqualTo(DevPriceHistoryTest.seedSlugs().size());
         assertThat(count("price_observation")).isEqualTo(invented);
@@ -345,8 +346,8 @@ class DevHistorySeederTest {
     @Test
     void startingAgainstADatabaseWithANearlyRightNameStopsTheAppAndLeavesItsPricesAlone() {
         jdbc.execute("CREATE DATABASE pricer_dev_backup");
-        assertStartIsRefused("pricer_dev_backup");
         JdbcTemplate other = jdbcFor("pricer_dev_backup");
+        Flyway.configure().dataSource(other.getDataSource()).load().migrate();
         insertOwnPrice(other);
         List<Map<String, Object>> prices = other.queryForList("SELECT * FROM price_observation");
 
@@ -358,14 +359,14 @@ class DevHistorySeederTest {
     }
 
     @Test
-    void aRefusedStartOnAnEmptyDatabaseWritesNoPriceAndNoRun() {
+    void aRefusedStartWritesNothingNotEvenATable() {
         jdbc.execute("CREATE DATABASE old_pricer_dev");
 
         assertStartIsRefused("old_pricer_dev");
 
         JdbcTemplate other = jdbcFor("old_pricer_dev");
-        assertThat(other.queryForObject("SELECT (SELECT count(*) FROM price_observation) "
-                + "+ (SELECT count(*) FROM ingestion_run)", Integer.class)).isZero();
+        assertThat(other.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"))
+                .isEmpty();
     }
 
     private void assertStartIsRefused(String database) {
@@ -386,7 +387,7 @@ class DevHistorySeederTest {
     }
 
     private String urlOf(String database) {
-        return devPostgresContainer.getJdbcUrl().replace("/" + DevHistorySeeder.DEV_DATABASE, "/" + database);
+        return devPostgresContainer.getJdbcUrl().replace("/" + DevDatabase.NAME, "/" + database);
     }
 
     private JdbcTemplate jdbcFor(String database) {
