@@ -24,6 +24,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.OrderUtils;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.classreading.MetadataReaderFactory;
@@ -101,7 +103,8 @@ class DevHistorySeederTest {
 
     @Test
     void theDevProfileUsesItsOwnDatabaseAndMakesNoLiveCalls() {
-        assertThat(environment.getProperty("spring.datasource.url")).endsWith("/pricer_dev");
+        assertThat(environment.getProperty("spring.datasource.url"))
+                .isEqualTo("jdbc:postgresql://localhost:5433/pricer_dev");
         assertThat(context.getBeansOfType(SparPriceSchedule.class)).isEmpty();
         assertThat(environment.getProperty("spar.api.price-url")).isEmpty();
         assertThat(context.getBean(HeartbeatProperties.class).url()).isEmpty();
@@ -129,19 +132,44 @@ class DevHistorySeederTest {
 
     @Test
     void theRunIsRecordedAsFinishedWithItsCounts() {
-        Map<String, Object> run = jdbc.queryForMap("SELECT status, finished_at, items_seen, items_written FROM ingestion_run");
+        Map<String, Object> run = jdbc.queryForMap("SELECT * FROM ingestion_run");
 
         assertThat(run).containsEntry("status", "SUCCESS")
+                .containsEntry("kind", "PRICE")
+                .containsEntry("items_failed", 0)
+                .containsEntry("warnings", 0)
                 .containsEntry("items_seen", count("price_observation"))
                 .containsEntry("items_written", count("price_observation"));
         assertThat(run.get("finished_at")).isNotNull();
     }
 
     @Test
-    void theOtherPromotionFlagsMatchWhatWasInvented() {
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM price_observation WHERE status = 'OK' "
-                + "AND (has_promotion_price IS DISTINCT FROM on_promotion OR everyday_low_price IS DISTINCT FROM false)",
-                Integer.class)).isZero();
+    void onlyAPromotionAndAClaimedReductionSetTheirFlags() {
+        assertThat(jdbc.queryForList("""
+                SELECT * FROM price_observation WHERE status = 'OK' AND (
+                    has_promotion_price IS DISTINCT FROM on_promotion
+                    OR price_reduced IS DISTINCT FROM (price_reduced_since IS NOT NULL)
+                    OR price_reduction_reason IS DISTINCT FROM
+                        CASE WHEN price_reduced_since IS NOT NULL THEN 'PREISGESENKT' END
+                    OR everyday_low_price IS DISTINCT FROM false
+                    OR multibuy_discount IS DISTINCT FROM false
+                    OR percentage_discount IS DISTINCT FROM false
+                    OR app_voucher IS DISTINCT FROM false
+                    OR source_price_date IS DISTINCT FROM observed_on)""")).isEmpty();
+    }
+
+    @Test
+    void everyDayWasFetchedAtTheDailyRunOfThatDay() {
+        assertThat(jdbc.queryForList("SELECT * FROM price_observation WHERE fetched_at IS DISTINCT FROM "
+                + "(observed_on + TIME '06:30') AT TIME ZONE 'Europe/Vienna'")).isEmpty();
+    }
+
+    @Test
+    void theProductsAreLoadedBeforeTheirHistoryByDeclaredOrder() {
+        int seedOrder = OrderUtils.getOrder(context.getType("seedRunner"), Ordered.LOWEST_PRECEDENCE);
+        int historyOrder = OrderUtils.getOrder(DevHistorySeeder.class, Ordered.LOWEST_PRECEDENCE);
+
+        assertThat(seedOrder).isLessThan(historyOrder);
     }
 
     @Test
@@ -331,11 +359,11 @@ class DevHistorySeederTest {
 
     @Test
     void aRefusedStartOnAnEmptyDatabaseWritesNoPriceAndNoRun() {
-        jdbc.execute("CREATE DATABASE pricer_other");
+        jdbc.execute("CREATE DATABASE old_pricer_dev");
 
-        assertStartIsRefused("pricer_other");
+        assertStartIsRefused("old_pricer_dev");
 
-        JdbcTemplate other = jdbcFor("pricer_other");
+        JdbcTemplate other = jdbcFor("old_pricer_dev");
         assertThat(other.queryForObject("SELECT (SELECT count(*) FROM price_observation) "
                 + "+ (SELECT count(*) FROM ingestion_run)", Integer.class)).isZero();
     }

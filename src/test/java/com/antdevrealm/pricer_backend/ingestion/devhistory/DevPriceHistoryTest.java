@@ -75,6 +75,20 @@ class DevPriceHistoryTest {
         assertThat(DevPriceHistory.of("spaghetti", TODAY)).isEqualTo(DevPriceHistory.of("spaghetti", TODAY));
     }
 
+    /** Fixed numbers: comparing the code with itself would not notice prices that change with every app start. */
+    @Test
+    void oliveOilIsRaisedForTwoWeeksAndThenReducedToItsOldPrice() {
+        List<DevPrice> newestFirst = DevPriceHistory.of(DevPriceHistory.RAISED_THEN_REDUCED, TODAY);
+
+        assertThat(newestFirst.subList(0, 4)).allSatisfy(day -> {
+            assertThat(day.price()).isEqualTo("1.89");
+            assertThat(day.regularPrice()).isEqualTo("2.46");
+            assertThat(day.onPromotion()).isTrue();
+        });
+        assertThat(newestFirst.subList(4, 18)).allSatisfy(day -> assertThat(day.price()).isEqualTo("2.46"));
+        assertThat(newestFirst.subList(18, 90)).allSatisfy(day -> assertThat(day.price()).isEqualTo("1.89"));
+    }
+
     // ---- adversarial additions (qa-tester, issue #50) ----
 
     /** Three years of start dates, with a leap day, every month end and every clock change. */
