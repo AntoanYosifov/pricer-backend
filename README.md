@@ -86,7 +86,7 @@ The app creates the schema, loads the product list and answers at <http://localh
 
 ### Run it with invented prices
 
-The `dev` profile fills a separate `pricer_dev` database with 90 days of invented prices, so every badge state can be seen without waiting for real history. It never contacts a shop.
+The `dev` profile fills a separate `pricer_dev` database with 90 days of invented prices, covering every badge state without waiting for real history. It never contacts a shop.
 
 ```bash
 # Once: create the database
