@@ -64,6 +64,19 @@ class SeedFileReaderTest {
     }
 
     @Test
+    void everySparUrlInTheRealSeedFileEndsWithItsOwnArticleId() throws IOException {
+        SeedFile file;
+        try (InputStream in = getClass().getResourceAsStream("/seed/products.yaml")) {
+            file = reader.read(in, "products.yaml");
+        }
+
+        assertThat(file.products()).allSatisfy(product -> {
+            SeedFile.Listing listing = product.retailers().get("spar");
+            assertThat(listing.url()).as(product.slug()).endsWith("-p" + listing.externalId());
+        });
+    }
+
+    @Test
     void mapsSnakeCaseKeysOntoTheRecords() {
         SeedFile file = read(VALID.formatted("1407969"));
 
