@@ -81,7 +81,7 @@ class DevHistorySeeder implements ApplicationRunner {
         String database = jdbc.queryForObject("SELECT current_database()", String.class);
         if (!DEV_DATABASE.equals(database)) {
             throw new IllegalStateException("the dev history seeder deletes all prices and only runs in '"
-                    + DEV_DATABASE + "', but this is '" + database + "'. Nothing was changed.");
+                    + DEV_DATABASE + "', but this is '" + database + "'. No price or run was changed.");
         }
     }
 
