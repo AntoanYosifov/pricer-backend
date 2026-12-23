@@ -128,6 +128,23 @@ class DevHistorySeederTest {
     }
 
     @Test
+    void theRunIsRecordedAsFinishedWithItsCounts() {
+        Map<String, Object> run = jdbc.queryForMap("SELECT status, finished_at, items_seen, items_written FROM ingestion_run");
+
+        assertThat(run).containsEntry("status", "SUCCESS")
+                .containsEntry("items_seen", count("price_observation"))
+                .containsEntry("items_written", count("price_observation"));
+        assertThat(run.get("finished_at")).isNotNull();
+    }
+
+    @Test
+    void theOtherPromotionFlagsMatchWhatWasInvented() {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM price_observation WHERE status = 'OK' "
+                + "AND (has_promotion_price IS DISTINCT FROM on_promotion OR everyday_low_price IS DISTINCT FROM false)",
+                Integer.class)).isZero();
+    }
+
+    @Test
     void anotherStartOnTheSameDayGivesTheSameHistory() {
         List<Map<String, Object>> before = history();
 
