@@ -158,3 +158,353 @@ products:
         external_id: "6942526"
         url: https://www.spar.at/produktwelt/s-budget-bananen-per-kg-p6942526
         # S-BUDGET Bananen per kg — loose, sold by weight; no pack size shown on the page
+
+  - slug: haltbare-vollmilch
+    name: Haltbare Vollmilch 3,5%
+    unit_type: VOLUME
+    category: milch
+    retailers:
+      spar:
+        external_id: "1650259"
+        url: https://www.spar.at/produktwelt/s-budget-haltbare-vollmilch-3-5-fett-p1650259
+        # S-BUDGET Haltbare Vollmilch 3,5% Fett 1 l, AMA
+
+  - slug: schlagobers
+    name: Schlagobers 36%
+    unit_type: VOLUME
+    category: obers
+    retailers:
+      spar:
+        external_id: "2020001405602"
+        url: https://www.spar.at/produktwelt/s-budget-schlagobers-36-fett-p2020001405602
+        # S-BUDGET Schlagobers 36% Fett 250 ml
+
+  - slug: sauerrahm
+    name: Sauerrahm 15%
+    unit_type: WEIGHT
+    category: sauerrahm
+    retailers:
+      spar:
+        external_id: "2020000684961"
+        url: https://www.spar.at/produktwelt/s-budget-oesterreichischer-sauerrahm-15-fett-p2020000684961
+        # S-BUDGET Österreichischer Sauerrahm 15% Fett 250 g
+
+  - slug: magertopfen
+    name: Magertopfen
+    unit_type: WEIGHT
+    category: topfen
+    retailers:
+      spar:
+        external_id: "2020003270147"
+        url: https://www.spar.at/produktwelt/s-budget-mager-topfen-p2020003270147
+        # S-BUDGET Mager-Topfen 250 g
+
+  - slug: frischkaese-natur
+    name: Frischkäse natur
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "2020003984167"
+        url: https://www.spar.at/produktwelt/s-budget-frischkaese-zubereitung-natur-p2020003984167
+        # S-BUDGET Frischkäse-Zubereitung Natur 200 g
+
+  - slug: mozzarella
+    name: Mozzarella
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "2686653"
+        url: https://www.spar.at/produktwelt/s-budget-mozzarella-p2686653
+        # S-BUDGET Mozzarella 125 g
+
+  - slug: emmentaler-geschnitten
+    name: Emmentaler in Scheiben
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "2020006396745"
+        url: https://www.spar.at/produktwelt/s-budget-emmentaler-scheiben-p2020006396745
+        # S-BUDGET Emmentaler Scheiben 400 g
+
+  - slug: feta
+    name: Feta
+    unit_type: WEIGHT
+    category: kaese
+    retailers:
+      spar:
+        external_id: "2020004718068"
+        url: https://www.spar.at/produktwelt/s-budget-feta-p2020004718068
+        # S-BUDGET Feta aus Griechenland 200 g
+
+  - slug: faschiertes-gemischt
+    name: Faschiertes gemischt
+    unit_type: WEIGHT
+    category: fleisch
+    retailers:
+      spar:
+        external_id: "2020002281397"
+        url: https://www.spar.at/produktwelt/s-budget-faschiertes-gemischt-per-packung-p2020002281397
+        # S-BUDGET Faschiertes gemischt per Packung 700 g
+
+  - slug: huehnerfilet
+    name: Hühnerfilet
+    unit_type: WEIGHT
+    category: gefluegel
+    retailers:
+      spar:
+        external_id: "2020004644039"
+        url: https://www.spar.at/produktwelt/s-budget-hendlfilet-p2020004644039
+        # S-BUDGET Hendl Filet 700 g
+
+  - slug: frankfurter
+    name: Frankfurter
+    unit_type: WEIGHT
+    category: wurst
+    retailers:
+      spar:
+        external_id: "2020003136467"
+        url: https://www.spar.at/produktwelt/s-budget-frankfurter-8-stueck-p2020003136467
+        # S-BUDGET Frankfurter 8 Stück 500 g
+
+  - slug: toastschinken
+    name: Toastschinken
+    unit_type: WEIGHT
+    category: wurst
+    retailers:
+      spar:
+        external_id: "2020002853624"
+        url: https://www.spar.at/produktwelt/s-budget-toastschinken-xxl-per-packung-p2020002853624
+        # S-BUDGET Toastschinken XXL 300 g
+
+  - slug: salami-geschnitten
+    name: Salami geschnitten
+    unit_type: WEIGHT
+    category: wurst
+    retailers:
+      spar:
+        external_id: "2020004858894"
+        url: https://www.spar.at/produktwelt/s-budget-salami-geschnitten-p2020004858894
+        # S-BUDGET Salami 150 g
+
+  - slug: fischstaebchen
+    name: Fischstäbchen
+    unit_type: WEIGHT
+    category: fisch
+    retailers:
+      spar:
+        external_id: "2020001097722"
+        url: https://www.spar.at/produktwelt/s-budget-fischstaebchen-15-stueck-p2020001097722
+        # S-BUDGET MSC Fischstäbchen aus Alaska-Seelachsfilet 15 Stück 450 g
+
+  - slug: thunfisch-in-oel
+    name: Thunfisch in Sonnenblumenöl
+    unit_type: WEIGHT
+    category: fisch
+    retailers:
+      spar:
+        external_id: "2020001303878"
+        url: https://www.spar.at/produktwelt/s-budget-thunfisch-in-sonnenblumenoel-p2020001303878
+        # S-BUDGET MSC Thunfisch in Sonnenblumenöl 195 g (140 g drained); Spar's comparisonPrice uses 195 g
+
+  - slug: kaisersemmeln
+    name: Kaisersemmeln
+    unit_type: WEIGHT
+    category: brot
+    retailers:
+      spar:
+        external_id: "2020003156144"
+        url: https://www.spar.at/produktwelt/s-budget-6-kaisersemmeln-420g-6-stueck-p2020003156144
+        # S-BUDGET Kaisersemmeln 6 Stück 420 g, to bake at home
+
+  - slug: weizenmischbrot
+    name: Weizenmischbrot geschnitten
+    unit_type: WEIGHT
+    category: brot
+    retailers:
+      spar:
+        external_id: "2020003624339"
+        url: https://www.spar.at/produktwelt/s-budget-mischbrot-dunkel-geschnitten-p2020003624339
+        # S-BUDGET Weizenmischbrot geschnitten 500 g
+
+  - slug: penne
+    name: Penne
+    unit_type: WEIGHT
+    category: teigwaren
+    retailers:
+      spar:
+        external_id: "6483753"
+        url: https://www.spar.at/produktwelt/s-budget-penne-rigate-p6483753
+        # S-BUDGET Penne Rigate 1 kg
+
+  - slug: basmatireis
+    name: Basmatireis
+    unit_type: WEIGHT
+    category: reis
+    retailers:
+      spar:
+        external_id: "7979828"
+        url: https://www.spar.at/produktwelt/s-budget-basmati-reis-p7979828
+        # S-BUDGET Basmati Reis 1 kg
+
+  - slug: rapsoel
+    name: Rapsöl
+    unit_type: VOLUME
+    category: speiseoel
+    retailers:
+      spar:
+        external_id: "2020000850823"
+        url: https://www.spar.at/produktwelt/s-budget-reines-rapsoel-p2020000850823
+        # S-BUDGET Reines Rapsöl 1 l
+
+  - slug: olivenoel
+    name: Natives Olivenöl extra
+    unit_type: VOLUME
+    category: speiseoel
+    retailers:
+      spar:
+        external_id: "5733477"
+        url: https://www.spar.at/produktwelt/s-budget-natives-olivenoel-extra-p5733477
+        # S-BUDGET Natives Olivenöl Extra 0,75 l
+
+  - slug: tafelessig
+    name: Tafelessig
+    unit_type: VOLUME
+    category: essig
+    retailers:
+      spar:
+        external_id: "6461317"
+        url: https://www.spar.at/produktwelt/s-budget-tafelessig-p6461317
+        # S-BUDGET Tafelessig 1 l
+
+  - slug: salz
+    name: Salz jodiert
+    unit_type: WEIGHT
+    category: salz
+    retailers:
+      spar:
+        external_id: "1403022"
+        url: https://www.spar.at/produktwelt/s-budget-kristallsalz-jodiert-p1403022
+        # S-BUDGET Kristallsalz jodiert 500 g
+
+  - slug: passierte-tomaten
+    name: Passierte Tomaten
+    unit_type: WEIGHT
+    category: konserven
+    retailers:
+      spar:
+        external_id: "7164071"
+        url: https://www.spar.at/produktwelt/s-budget-passierte-tomaten-p7164071
+        # S-BUDGET Passierte Tomaten 500 g
+
+  - slug: ketchup
+    name: Ketchup mild
+    unit_type: WEIGHT
+    category: saucen
+    retailers:
+      spar:
+        external_id: "7285141"
+        url: https://www.spar.at/produktwelt/s-budget-ketchup-mild-p7285141
+        # S-BUDGET Ketchup mild 1,4 kg
+
+  - slug: mais
+    name: Mais
+    unit_type: WEIGHT
+    category: konserven
+    retailers:
+      spar:
+        external_id: "2685854"
+        url: https://www.spar.at/produktwelt/s-budget-gemuesemais-p2685854
+        # S-BUDGET Gemüsemais 340 g
+
+  - slug: marillenkonfituere
+    name: Marillenkonfitüre
+    unit_type: WEIGHT
+    category: suesse-aufstriche
+    retailers:
+      spar:
+        external_id: "2020005322233"
+        url: https://www.spar.at/produktwelt/s-budget-marillenkonfituere-750g-p2020005322233
+        # S-BUDGET Marillenkonfitüre 750 g
+
+  - slug: blattspinat-tiefgekuehlt
+    name: Blattspinat tiefgekühlt
+    unit_type: WEIGHT
+    category: tiefkuehlgemuese
+    retailers:
+      spar:
+        external_id: "7581663"
+        url: https://www.spar.at/produktwelt/s-budget-blattspinat-tiefgekuehlt-15-x-50g-p7581663
+        # S-BUDGET Blattspinat tiefgekühlt 15 x 50 g
+
+  - slug: pommes-frites
+    name: Pommes frites
+    unit_type: WEIGHT
+    category: tiefkuehl-kartoffelprodukte
+    retailers:
+      spar:
+        external_id: "2020006260954"
+        url: https://www.spar.at/produktwelt/s-budget-pommes-frites-p2020006260954
+        # S-BUDGET Pommes Frites 1,2 kg
+
+  - slug: zwiebeln-gelb
+    name: Zwiebeln gelb
+    unit_type: WEIGHT
+    category: gemuese
+    retailers:
+      spar:
+        external_id: "2020001465170"
+        url: https://www.spar.at/produktwelt/s-budget-zwiebel-gelb-p2020001465170
+        # S-BUDGET Zwiebel gelb 3 kg
+
+  - slug: aepfel-rot
+    name: Äpfel rot
+    unit_type: WEIGHT
+    category: obst
+    retailers:
+      spar:
+        external_id: "6725440"
+        url: https://www.spar.at/produktwelt/s-budget-apfel-rot-gala-p6725440
+        # S-BUDGET Apfel rot 2 kg bag; the variety is on the label and can change
+
+  - slug: tomaten
+    name: Tomaten
+    unit_type: WEIGHT
+    category: gemuese
+    retailers:
+      spar:
+        external_id: "6735630"
+        url: https://www.spar.at/produktwelt/s-budget-tomaten-p6735630
+        # S-BUDGET Tomaten 1 kg
+
+  - slug: bluetenhonig
+    name: Blütenhonig
+    unit_type: WEIGHT
+    category: suesse-aufstriche
+    retailers:
+      spar:
+        external_id: "2377643"
+        url: https://www.spar.at/produktwelt/s-budget-bluetenhonig-p2377643
+        # S-BUDGET Blütenhonig 1 kg
+
+  - slug: milchschokolade
+    name: Milchschokolade
+    unit_type: WEIGHT
+    category: schokolade
+    retailers:
+      spar:
+        external_id: "6734855"
+        url: https://www.spar.at/produktwelt/s-budget-milchschokolade-p6734855
+        # S-BUDGET Milchschokolade 100 g
+
+  - slug: orangensaft
+    name: Orangensaft
+    unit_type: VOLUME
+    category: saft
+    retailers:
+      spar:
+        external_id: "2020005614192"
+        url: https://www.spar.at/produktwelt/s-budget-100-orangensaft-p2020005614192
+        # S-BUDGET 100% Orange 1 l
