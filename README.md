@@ -95,7 +95,7 @@ docker compose -f docker/compose.yaml exec postgres sh -c 'createdb -U "$POSTGRE
 SPRING_PROFILES_ACTIVE=dev DB_USERNAME=example_user DB_PASSWORD=example_password ./gradlew bootRun
 ```
 
-Each start replaces the invented history with one that ends today. The seeder refuses to run in a database with any other name.
+Each start replaces the invented history with one that ends today. The app answers on port 8081, so it can run next to the real one, and it refuses to start on a database with any other name.
 
 ### Tests
 

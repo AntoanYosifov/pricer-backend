@@ -26,13 +26,11 @@ import java.util.UUID;
 
 /**
  * Replaces every price in the dev database with an invented history that ends today. It deletes first, so it refuses
- * to run in any database that isn't named {@value #DEV_DATABASE}.
+ * to run in any database that isn't named {@value DevDatabase#NAME}.
  */
 @Component
 @Profile("dev")
 class DevHistorySeeder implements ApplicationRunner {
-
-    static final String DEV_DATABASE = "pricer_dev";
 
     private static final Logger log = LoggerFactory.getLogger(DevHistorySeeder.class);
     private static final String RETAILER_CODE = "spar";
@@ -56,7 +54,7 @@ class DevHistorySeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        requireDevDatabase();
+        DevDatabase.require(jdbc);
         jdbc.update("DELETE FROM price_observation");
         jdbc.update("DELETE FROM ingestion_run");
 
@@ -75,14 +73,6 @@ class DevHistorySeeder implements ApplicationRunner {
         int written = priceObservationWriter.write(priceObservationDtos);
         ingestionRunEntity.succeed(now, new RunCounts(priceObservationDtos.size(), written, 0, 0));
         log.info("Dev history: {} invented prices written, up to {}", written, today);
-    }
-
-    private void requireDevDatabase() {
-        String database = jdbc.queryForObject("SELECT current_database()", String.class);
-        if (!DEV_DATABASE.equals(database)) {
-            throw new IllegalStateException("the dev history seeder deletes all prices and only runs in '"
-                    + DEV_DATABASE + "', but this is '" + database + "'. No price or run was changed.");
-        }
     }
 
     private List<Listing> findListings(UUID retailerId) {
