@@ -6,6 +6,7 @@ import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWrit
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 /** The shared test database has another name, so here it stands in for the real one. */
 @IntegrationTest
@@ -55,6 +57,25 @@ class DevHistorySeederGuardTest {
         assertThat(prices).hasSize(1);
         assertThat(jdbc.queryForList("SELECT * FROM price_observation")).isEqualTo(prices);
         assertThat(jdbc.queryForList("SELECT * FROM ingestion_run")).isEqualTo(runs);
+    }
+
+    // ---- adversarial additions (qa-tester, issue #50) ----
+
+    @Test
+    void onlyTheDevProfileCreatesTheSeeder() {
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
+                .withBean(RetailerRepository.class, () -> mock(RetailerRepository.class))
+                .withBean(IngestionRunRepository.class, () -> mock(IngestionRunRepository.class))
+                .withBean(PriceObservationWriter.class, () -> mock(PriceObservationWriter.class))
+                .withBean(Clock.class, () -> clock)
+                .withUserConfiguration(DevHistorySeeder.class);
+
+        runner.withPropertyValues("spring.profiles.active=dev")
+                .run(app -> assertThat(app).hasSingleBean(DevHistorySeeder.class));
+        runner.run(app -> assertThat(app).hasNotFailed().doesNotHaveBean(DevHistorySeeder.class));
+        runner.withPropertyValues("spring.profiles.active=prod")
+                .run(app -> assertThat(app).hasNotFailed().doesNotHaveBean(DevHistorySeeder.class));
     }
 
     private void insertOnePrice() {
