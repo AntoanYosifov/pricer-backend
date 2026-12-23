@@ -84,6 +84,19 @@ The app creates the schema, loads the product list and answers at <http://localh
 | `PRICER_HEARTBEAT_URL` | empty | Ping URL of the outside monitor; empty means no pings |
 | `PRICER_ARCHIVE_DIR` | `var/raw` | Where raw responses are saved |
 
+### Run it with invented prices
+
+The `dev` profile fills a separate `pricer_dev` database with 90 days of invented prices, so every badge state can be seen without waiting for real history. It never contacts a shop.
+
+```bash
+# Once: create the database
+docker compose -f docker/compose.yaml exec postgres sh -c 'createdb -U "$POSTGRES_USER" pricer_dev'
+
+SPRING_PROFILES_ACTIVE=dev DB_USERNAME=example_user DB_PASSWORD=example_password ./gradlew bootRun
+```
+
+Each start replaces the invented history with one that ends today. The seeder refuses to run in a database with any other name.
+
 ### Tests
 
 ```bash
