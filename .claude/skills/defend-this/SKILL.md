@@ -20,6 +20,8 @@ A concept qualifies only if all three hold:
 2. it is useful outside this project (language, database, framework, architecture, CS), so not an API name, a flag or syntax;
 3. it is not already closed in the understanding-gaps file. A gap that is open or has come back goes first.
 
+If no concept qualifies, ask on the code after all, about the one part that carries the riskiest decision.
+
 Say in one line which form you chose, which concept, and why it is worth knowing.
 
 ## 2. Give the context
