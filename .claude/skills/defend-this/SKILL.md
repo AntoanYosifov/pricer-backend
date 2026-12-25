@@ -28,9 +28,13 @@ Say in one line which form you chose, which concept, and why it is worth knowing
 
 - **Always:** what was built, which problem it solves, the path from input to result, and the decisions with the option not taken.
   If the bigger picture was already shown (`branch-close`), don't repeat it.
+- **Open with a picture of the branch:** the `visualize` skill in the IDE, where a click opens the class at the exact spot. If this
+  session has no IDE, ask one that has. Otherwise an interactive web page, or plain excerpts. For a fundamental, the picture shows
+  where the concept sits in the branch.
 - **On the code:** show the few excerpts the questions are about, with file and line.
 - **On a fundamental:** a self-contained case of at most 20 lines, in another domain, with everything needed to reason about it.
-- **Never give the answer away.** If the context has to explain the mechanic you want to ask about, ask about another one.
+- **Never give the answer away**, in the picture either: leave out a label or comment that states it.
+  If the context has to explain the mechanic you want to ask about, ask about another one.
 
 Wait until the user has read it and asked their questions.
 
