@@ -22,7 +22,10 @@ import jakarta.persistence.OneToOne;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.Repository;
+import org.springframework.stereotype.Controller;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +35,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
@@ -40,9 +44,11 @@ import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predica
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.codeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noCodeUnits;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArchitectureTest {
@@ -52,6 +58,7 @@ class ArchitectureTest {
     private static final String PRICE = ROOT + ".price..";
     private static final String INGESTION = ROOT + ".ingestion..";
     private static final String BADGE = ROOT + ".badge..";
+    private static final String API = ROOT + ".api..";
 
     private static final JavaClasses PRODUCTION_CODE = new ClassFileImporter()
             .withImportOption(new ImportOption.DoNotIncludeTests())
@@ -91,6 +98,48 @@ class ArchitectureTest {
                 .because("we store facts and compute judgments, so a wrong rule can be fixed for the whole history. "
                         + "Fix: call the badge where the answer is shown")
                 .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void nothingDependsOnTheApi() {
+        noClasses().that().resideOutsideOfPackage(API)
+                .should().dependOnClassesThat().resideInAPackage(API)
+                .because("the api is the outermost layer: it combines the capabilities for one answer. Fix: move the "
+                        + "shared code down into the capability that owns it")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void controllersReturnDtos() {
+        methods().that().areDeclaredInClassesThat().areMetaAnnotatedWith(Controller.class).and().areNotPrivate()
+                .should(satisfy("return only our DTOs, or nothing", method -> {
+                    Set<JavaClass> returnedTypes = method.getReturnType().getAllInvolvedRawTypes();
+                    boolean returnsNothing = returnedTypes.stream()
+                            .anyMatch(type -> type.isEquivalentTo(void.class) || type.isEquivalentTo(Void.class));
+                    List<JavaClass> ourTypes = returnedTypes.stream()
+                            .filter(type -> type.getPackageName().startsWith(ROOT)).toList();
+                    return ourTypes.stream().allMatch(type -> type.getPackageName().endsWith(".dto"))
+                            && (returnsNothing || !ourTypes.isEmpty());
+                }))
+                .because("an entity in an answer publishes our tables and can load more rows while it is written. "
+                        + "Fix: return a ...Dto and name it in the return type, not Object or <?>")
+                .check(PRODUCTION_CODE);
+        noClasses().that().resideInAPackage("..dto..")
+                .should().dependOnClassesThat().areAnnotatedWith(Entity.class)
+                .because("a DTO that holds an entity publishes it all the same. Fix: copy the values it needs")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void priceRepositoriesOnlyRead() {
+        String reason = "price history can't be collected again, and only the upsert in ingestion writes it. "
+                + "Fix: extend the plain Repository and add a query method";
+        noClasses().that().resideInAPackage(PRICE)
+                .should().beAssignableTo(CrudRepository.class)
+                .because(reason).check(PRODUCTION_CODE);
+        noMethods().that().areDeclaredInClassesThat().resideInAPackage(ROOT + ".price.repository..")
+                .should().haveNameMatching("(save|delete|remove).*").orShould().beAnnotatedWith(Modifying.class)
+                .because(reason).check(PRODUCTION_CODE);
     }
 
     @Test
