@@ -84,11 +84,11 @@ public class ProductListService {
                 productListingDto.url(), price, observedOn, toBadgeDto(newestFirstObservedPriceDtos, requestClock));
     }
 
+    /** The regular price and the reduction date stay null: they never change the badge, and this answer doesn't show them. */
     private BadgeDto toBadgeDto(List<ObservedPriceDto> observedPriceDtos, Clock requestClock) {
         List<PricePoint> pricePoints = observedPriceDtos.stream()
                 .map(observedPriceDto -> new PricePoint(observedPriceDto.observedOn(),
-                        zeroToNull(observedPriceDto.price()), observedPriceDto.regularPrice(),
-                        observedPriceDto.onPromotion(), observedPriceDto.priceReducedSince()))
+                        zeroToNull(observedPriceDto.price()), null, observedPriceDto.onPromotion(), null))
                 .toList();
         BadgeResult badgeResult = BadgeEvaluator.evaluate(pricePoints, badgeThresholds, requestClock);
         return new BadgeDto(badgeResult.badgeType(), toMoney(badgeResult.usualPrice()), badgeResult.percentBelowUsual());

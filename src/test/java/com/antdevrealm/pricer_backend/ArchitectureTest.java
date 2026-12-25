@@ -25,9 +25,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.Repository;
+import org.springframework.stereotype.Controller;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.lang.annotation.Annotation;
@@ -35,6 +35,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
@@ -110,13 +111,18 @@ class ArchitectureTest {
 
     @Test
     void controllersReturnDtos() {
-        methods().that().areDeclaredInClassesThat().areAnnotatedWith(RestController.class).and().areNotPrivate()
-                .should(satisfy("return only our DTOs", method ->
-                        method.getReturnType().getAllInvolvedRawTypes().stream()
-                                .filter(type -> type.getPackageName().startsWith(ROOT))
-                                .allMatch(type -> type.getPackageName().endsWith(".dto"))))
+        methods().that().areDeclaredInClassesThat().areMetaAnnotatedWith(Controller.class).and().areNotPrivate()
+                .should(satisfy("return only our DTOs, or nothing", method -> {
+                    Set<JavaClass> returnedTypes = method.getReturnType().getAllInvolvedRawTypes();
+                    boolean returnsNothing = returnedTypes.stream()
+                            .anyMatch(type -> type.isEquivalentTo(void.class) || type.isEquivalentTo(Void.class));
+                    List<JavaClass> ourTypes = returnedTypes.stream()
+                            .filter(type -> type.getPackageName().startsWith(ROOT)).toList();
+                    return ourTypes.stream().allMatch(type -> type.getPackageName().endsWith(".dto"))
+                            && (returnsNothing || !ourTypes.isEmpty());
+                }))
                 .because("an entity in an answer publishes our tables and can load more rows while it is written. "
-                        + "Fix: return a ...Dto")
+                        + "Fix: return a ...Dto and name it in the return type, not Object or <?>")
                 .check(PRODUCTION_CODE);
         noClasses().that().resideInAPackage("..dto..")
                 .should().dependOnClassesThat().areAnnotatedWith(Entity.class)

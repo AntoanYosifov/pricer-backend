@@ -15,7 +15,7 @@ public interface PriceObservationRepository extends Repository<PriceObservationE
     /** Newest first, both days included. Only prices from the default outlet of the listing's own retailer. */
     @Query("""
             select new com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto(
-                rp.id, po.observedOn, po.price, po.regularPrice, po.onPromotion, po.priceReducedSince)
+                rp.id, po.observedOn, po.price, po.onPromotion)
             from PriceObservationEntity po
             join po.retailerProduct rp
             join po.outlet o

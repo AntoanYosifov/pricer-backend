@@ -9,7 +9,5 @@ public record ObservedPriceDto(
         UUID retailerProductId,
         LocalDate observedOn,
         BigDecimal price,
-        BigDecimal regularPrice,
-        Boolean onPromotion,
-        LocalDate priceReducedSince) {
+        Boolean onPromotion) {
 }
