@@ -11,6 +11,7 @@ import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatProperties;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.run.SparPriceSchedule;
+import com.jayway.jsonpath.JsonPath;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.IOException;
@@ -44,6 +47,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -54,6 +58,8 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Starts the app as a developer does, with the real seed file and the switches of a live setup turned on. It has its
@@ -119,6 +125,19 @@ class DevHistorySeederTest {
         assertThat(badges.values().stream().map(BadgeResult::badgeType).collect(Collectors.toSet()))
                 .isEqualTo(EnumSet.allOf(BadgeType.class));
         assertThat(badges.get(DevPriceHistory.RAISED_THEN_REDUCED).badgeType()).isEqualTo(BadgeType.NORMAL);
+    }
+
+    /** Issue #53: the proof is what the endpoint answers, not only what the evaluator says about the rows. */
+    @Test
+    void theEndpointShowsEveryBadgeType() throws Exception {
+        String body = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build()
+                .perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        List<String> badgeTypes = JsonPath.read(body, "$[*].stores[*].badge.type");
+
+        assertThat(badgeTypes).contains(Arrays.stream(BadgeType.values()).map(Enum::name).toArray(String[]::new));
     }
 
     @Test
