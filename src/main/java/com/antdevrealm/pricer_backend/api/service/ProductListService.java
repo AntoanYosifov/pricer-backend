@@ -86,12 +86,17 @@ public class ProductListService {
 
     private BadgeDto toBadgeDto(List<ObservedPriceDto> observedPriceDtos, Clock requestClock) {
         List<PricePoint> pricePoints = observedPriceDtos.stream()
-                .map(observedPriceDto -> new PricePoint(observedPriceDto.observedOn(), observedPriceDto.price(),
-                        observedPriceDto.regularPrice(), observedPriceDto.onPromotion(),
-                        observedPriceDto.priceReducedSince()))
+                .map(observedPriceDto -> new PricePoint(observedPriceDto.observedOn(),
+                        zeroToNull(observedPriceDto.price()), observedPriceDto.regularPrice(),
+                        observedPriceDto.onPromotion(), observedPriceDto.priceReducedSince()))
                 .toList();
         BadgeResult badgeResult = BadgeEvaluator.evaluate(pricePoints, badgeThresholds, requestClock);
         return new BadgeDto(badgeResult.badgeType(), toMoney(badgeResult.usualPrice()), badgeResult.percentBelowUsual());
+    }
+
+    /** The database allows a price of 0, but the badge can't judge one: a single such row must not break the whole list. */
+    private static BigDecimal zeroToNull(BigDecimal price) {
+        return price == null || price.signum() == 0 ? null : price;
     }
 
     /** With an even number of days, the usual price can fall halfway between two cents. */
