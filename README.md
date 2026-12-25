@@ -14,12 +14,14 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 
 | Part | State |
 |---|---|
-| Database schema, product list (15 staples) | Done |
+| Database schema, product list (50 staples) | Done |
 | Daily SPAR price run with an archive of raw responses | Running since 15 December 2026 |
 | Alerts when a daily run fails or never starts | Running since 19 December 2026 |
 | National price trend from Statistik Austria | Planned |
-| Price per kilo, litre or piece, and the price badge | Planned |
-| REST API and frontend | Planned |
+| Price badge from the tracked history | Done |
+| REST API | Started: product list with prices and badges |
+| Price per kilo, litre or piece | Planned |
+| Frontend | Planned |
 | BILLA as the second retailer | Planned |
 
 Recording came first because history can't be collected later: a day that isn't recorded is soon gone for good.
@@ -97,6 +99,14 @@ SPRING_PROFILES_ACTIVE=dev DB_USERNAME=example_user DB_PASSWORD=example_password
 
 Each start replaces the invented history with one that ends today. The app answers on port 8081, so it can run next to the real one, and it refuses to start on a database with any other name.
 
+### Try the API
+
+```bash
+curl http://localhost:8081/api/products
+```
+
+It returns every product with its latest price per store and the badge for that price. A price older than three days is still shown with its date, but gets no judgment.
+
 ### Tests
 
 ```bash
@@ -123,9 +133,10 @@ The code in `com.antdevrealm.pricer_backend` is grouped by what it does:
 | `price` | The recorded prices |
 | `badge` | Judges a price against its own history: plain Java, no Spring, no database |
 | `ingestion` | The price run: source client, parser, archive, writer, schedule and monitoring |
+| `api` | The REST endpoints: combine products, prices and badges into one answer |
 | `config` | Shared setup, such as the clock |
 
-Dependencies go one way: `ingestion` → `price` → `catalog`.
+Dependencies go one way: `ingestion` → `price` → `catalog`. `api` sits on top and reads from `catalog`, `price` and `badge`; nothing depends on it.
 
 ## Agentic engineering workflow
 
