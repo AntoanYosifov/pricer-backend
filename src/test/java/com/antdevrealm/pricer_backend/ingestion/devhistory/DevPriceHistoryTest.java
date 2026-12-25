@@ -32,7 +32,7 @@ class DevPriceHistoryTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 23);
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
-    private static final BadgeThresholds THRESHOLDS = new BadgeThresholds(90, 14, new BigDecimal("10"));
+    private static final BadgeThresholds THRESHOLDS = new BadgeThresholds(90, 14, new BigDecimal("10"), 3);
 
     @ParameterizedTest
     @CsvSource({

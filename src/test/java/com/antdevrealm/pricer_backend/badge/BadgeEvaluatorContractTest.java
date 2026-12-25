@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -34,7 +35,7 @@ class BadgeEvaluatorContractTest {
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 21);
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-21T09:00:00Z"), VIENNA);
-    private static final BadgeThresholds DEFAULTS = new BadgeThresholds(90, 14, new BigDecimal("10"));
+    private static final BadgeThresholds DEFAULTS = new BadgeThresholds(90, 14, new BigDecimal("10"), 3);
 
     private static BadgeResult evaluate(List<PricePoint> points) {
         return BadgeEvaluator.evaluate(points, DEFAULTS, CLOCK);
@@ -211,7 +212,7 @@ class BadgeEvaluatorContractTest {
 
     @Test
     void aBandOfZeroTurnsAnyDeviationIntoAVerdictAndNothingIntoNormal() {
-        BadgeThresholds noBand = new BadgeThresholds(90, 14, BigDecimal.ZERO);
+        BadgeThresholds noBand = new BadgeThresholds(90, 14, BigDecimal.ZERO, 3);
         List<PricePoint> flat = repeated(14, 0, "1.00");
         List<PricePoint> higher = new ArrayList<>(repeated(13, 1, "1.00"));
         higher.add(priced(0, "1.01"));
@@ -226,7 +227,7 @@ class BadgeEvaluatorContractTest {
 
     @Test
     void aWindowOfOneDayUsesOnlyToday() {
-        BadgeThresholds oneDay = new BadgeThresholds(1, 1, new BigDecimal("10"));
+        BadgeThresholds oneDay = new BadgeThresholds(1, 1, new BigDecimal("10"), 3);
         List<PricePoint> points = List.of(priced(0, "1.00"), priced(1, "5.00"), priced(2, "0.10"));
 
         BadgeResult result = BadgeEvaluator.evaluate(points, oneDay, CLOCK);
@@ -315,7 +316,8 @@ class BadgeEvaluatorContractTest {
                 .filter(p -> !p.date().isBefore(first) && !p.date().isAfter(TODAY))
                 .sorted(Comparator.comparing(PricePoint::date))
                 .toList();
-        if (window.isEmpty() || window.getLast().price() == null) {
+        if (window.isEmpty() || window.getLast().price() == null
+                || ChronoUnit.DAYS.between(window.getLast().date(), TODAY) > thresholds.maximumAgeDays()) {
             return new Expected(BadgeType.NO_CURRENT_PRICE, null, null, null, null, 0, null, null, null);
         }
         PricePoint current = window.getLast();
@@ -401,8 +403,10 @@ class BadgeEvaluatorContractTest {
         Map<BadgeType, Integer> seen = new EnumMap<>(BadgeType.class);
         for (int round = 0; round < 3000; round++) {
             BadgeThresholds thresholds = new BadgeThresholds(windows[round % windows.length], 14,
-                    new BigDecimal(bands[(round / 3) % bands.length]));
-            List<PricePoint> history = randomHistory(random, 130);
+                    new BigDecimal(bands[(round / 3) % bands.length]), 1 + random.nextInt(3));
+            LocalDate newestAllowed = daysAgo(random.nextInt(5));
+            List<PricePoint> history = randomHistory(random, 130).stream()
+                    .filter(point -> !point.date().isAfter(newestAllowed)).toList();
             List<PricePoint> shuffled = new ArrayList<>(history);
             Collections.shuffle(shuffled, random);
 

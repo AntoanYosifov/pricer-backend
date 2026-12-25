@@ -460,7 +460,7 @@ class DevHistorySeederTest {
                 .stream()
                 .collect(Collectors.groupingBy(Map.Entry::getKey,
                         Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
-        BadgeThresholds thresholds = new BadgeThresholds(90, 14, new BigDecimal("10"));
+        BadgeThresholds thresholds = new BadgeThresholds(90, 14, new BigDecimal("10"), 3);
         return pricePoints.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
                 entry -> BadgeEvaluator.evaluate(entry.getValue(), thresholds, clock)));
     }

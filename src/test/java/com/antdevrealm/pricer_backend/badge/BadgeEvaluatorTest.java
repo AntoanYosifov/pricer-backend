@@ -26,7 +26,7 @@ class BadgeEvaluatorTest {
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 21);
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-21T09:00:00Z"), VIENNA);
-    private static final BadgeThresholds DEFAULTS = new BadgeThresholds(90, 14, new BigDecimal("10"));
+    private static final BadgeThresholds DEFAULTS = new BadgeThresholds(90, 14, new BigDecimal("10"), 3);
 
     private static BadgeResult evaluate(List<PricePoint> points) {
         return BadgeEvaluator.evaluate(points, DEFAULTS, CLOCK);
@@ -74,6 +74,29 @@ class BadgeEvaluatorTest {
         List<PricePoint> all = new ArrayList<>(first);
         all.addAll(List.of(more));
         return all;
+    }
+
+    // ---- maximum age ----------------------------------------------------------------------------------
+
+    @Test
+    void aPriceSeenThreeDaysAgoIsStillJudged() {
+        BadgeResult badgeResult = evaluate(repeated(20, 3, "2.00"));
+
+        assertThat(badgeResult.badgeType()).isEqualTo(BadgeType.NORMAL);
+        assertThat(badgeResult.pricedOn()).isEqualTo(daysAgo(3));
+    }
+
+    @Test
+    void aPriceSeenFourDaysAgoIsNoCurrentPrice() {
+        assertThat(evaluate(repeated(20, 4, "2.00"))).isEqualTo(BadgeResult.noCurrentPrice());
+    }
+
+    @Test
+    void theMaximumAgeLimitsOnlyTheCurrentPriceNotTheHistory() {
+        BadgeResult badgeResult = evaluate(concat(repeated(20, 30, "2.00"), priced(0, "1.00")));
+
+        assertThat(badgeResult.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
+        assertThat(badgeResult.usualPrice()).isEqualByComparingTo("2.00");
     }
 
     // ---- history window -------------------------------------------------------------------------------
@@ -390,7 +413,7 @@ class BadgeEvaluatorTest {
 
     @Test
     void customMinimumDaysIsHonoured() {
-        BadgeThresholds three = new BadgeThresholds(90, 3, new BigDecimal("10"));
+        BadgeThresholds three = new BadgeThresholds(90, 3, new BigDecimal("10"), 3);
 
         assertThat(BadgeEvaluator.evaluate(repeated(2, 0, "1.00"), three, CLOCK).badgeType())
                 .isEqualTo(BadgeType.STILL_LEARNING);
@@ -400,7 +423,7 @@ class BadgeEvaluatorTest {
 
     @Test
     void customWindowAndBandAreHonoured() {
-        BadgeThresholds thresholds = new BadgeThresholds(7, 3, new BigDecimal("20"));
+        BadgeThresholds thresholds = new BadgeThresholds(7, 3, new BigDecimal("20"), 3);
         List<PricePoint> points = new ArrayList<>();
         points.add(priced(7, "0.10"));
         points.add(priced(6, "1.00"));
@@ -550,7 +573,7 @@ class BadgeEvaluatorTest {
 
     @Test
     void customBandPercentChangesTheDecision() {
-        BadgeThresholds tight = new BadgeThresholds(90, 14, new BigDecimal("5"));
+        BadgeThresholds tight = new BadgeThresholds(90, 14, new BigDecimal("5"), 3);
         List<PricePoint> points = new ArrayList<>(repeated(12, 2, "1.00"));
         points.add(priced(1, "0.50"));
         points.add(priced(0, "0.93"));
@@ -718,7 +741,7 @@ class BadgeEvaluatorTest {
 
     @Test
     void promotionDaysPercentFollowsTheConfiguredMinimumDays() {
-        BadgeThresholds three = new BadgeThresholds(90, 3, new BigDecimal("10"));
+        BadgeThresholds three = new BadgeThresholds(90, 3, new BigDecimal("10"), 3);
         List<PricePoint> twoDays = List.of(priced(1, "1.00"), promo(0, "0.50", "1.00"));
         List<PricePoint> threeDays = concat(twoDays, priced(2, "1.00"));
 
