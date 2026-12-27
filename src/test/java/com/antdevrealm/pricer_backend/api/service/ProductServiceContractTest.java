@@ -143,14 +143,6 @@ class ProductServiceContractTest {
     }
 
     @Test
-    void aPriceOfZeroIsAPriceNotAGap() {
-        butterListing();
-        observe(butter, sparOutlet, 0, "0.00");
-
-        assertThat(onlyStore(AGREED).price()).isEqualTo(new BigDecimal("0.00"));
-    }
-
-    @Test
     void aPriceOfZeroIsShownButNotJudged() {
         butterListing();
         observe(butter, sparOutlet, 0, "0.00");
@@ -358,11 +350,14 @@ class ProductServiceContractTest {
     @Test
     void theHistoryCoversTheSameConfiguredWindowAsTheBadge() {
         butterListing();
-        observe(butter, sparOutlet, 29, "1.00");
-        observe(butter, sparOutlet, 30, "2.00");
+        observeDays(butter, 0, 30, "1.00");
+        observeDays(butter, 30, 40, "2.00");
 
-        assertThat(onlyDetailsStore(new BadgeProperties(30, 14, BigDecimal.TEN, 3)).history())
-                .extracting(DailyPriceDto::observedOn).containsExactly(TODAY.minusDays(29));
+        StoreDetailsDto store = onlyDetailsStore(new BadgeProperties(30, 14, BigDecimal.TEN, 3));
+
+        assertThat(store.history()).hasSize(30).first().extracting(DailyPriceDto::observedOn)
+                .isEqualTo(TODAY.minusDays(29));
+        assertThat(store.badge()).isEqualTo(new BadgeDto(BadgeType.NORMAL, new BigDecimal("1.00"), new BigDecimal("0.0")));
     }
 
     @Test
@@ -387,11 +382,11 @@ class ProductServiceContractTest {
         observe(butter, sparOutlet, 0, "1.00");
         observe(butter, sparOutlet, 1, "1.00");
         for (int number = 0; number < 5; number++) {
-            observeDays(listing(product("other-" + number, "Other"), spar, "other-" + number), 0, 10, "1.00");
+            observeDays(listing(product("butter-" + number, "Other"), spar, "other-" + number), 0, 10, "1.00");
         }
 
         // one listing row and two price rows belong to butter
-        assertThat(rowsReadBy(() -> details(AGREED))).isBetween(2L, 3L);
+        assertThat(rowsReadBy(() -> details(AGREED))).isEqualTo(3);
     }
 
     private ProductService service(BadgeProperties badgeProperties) {

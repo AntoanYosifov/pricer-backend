@@ -10,7 +10,6 @@ import com.antdevrealm.pricer_backend.api.dto.StorePriceDto;
 import com.antdevrealm.pricer_backend.badge.enums.BadgeType;
 import com.antdevrealm.pricer_backend.catalog.enums.UnitType;
 import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
-import com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto;
 import com.antdevrealm.pricer_backend.price.repository.PriceObservationRepository;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -294,16 +293,8 @@ class ProductServiceTest {
         observeDays(listing(butter, spar, "https://example.org/1"), 0, 90, "1.00");
         observeDays(listing(butter, spar, "https://example.org/2"), 0, 90, "1.00");
         assertThat(statementsOf(() -> productService.findBySlug("butter"))).isEqualTo(2);
-    }
-
-    @Test
-    void theDetailsReadOnlyTheirOwnProductsPrices() {
-        UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
-        observe(butter, sparDefaultOutlet, 0, "1.60");
-        observe(listing(product("vollmilch", "Vollmilch"), spar, "https://example.org/m"), sparDefaultOutlet, 0, "1.19");
-
-        assertThat(priceObservationRepo.findAtDefaultOutletsByProduct("butter", TODAY, TODAY))
-                .extracting(ObservedPriceDto::retailerProductId).containsExactly(butter);
+        assertThat(productService.findBySlug("butter").orElseThrow().stores())
+                .extracting(storeDetailsDto -> storeDetailsDto.history().size()).containsExactly(1, 90, 90);
     }
 
     private List<DailyPriceDto> historyOf(String slug) {
