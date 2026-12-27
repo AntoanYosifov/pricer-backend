@@ -35,8 +35,10 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.BaseStream;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
@@ -127,6 +129,17 @@ class ArchitectureTest {
         noClasses().that().resideInAPackage("..dto..")
                 .should().dependOnClassesThat().areAnnotatedWith(Entity.class)
                 .because("a DTO that holds an entity publishes it all the same. Fix: copy the values it needs")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void controllersReturnNoBareLists() {
+        methods().that().areDeclaredInClassesThat().areMetaAnnotatedWith(Controller.class).and().areNotPrivate()
+                .should(satisfy("not return a list", method -> method.getReturnType().getAllInvolvedRawTypes().stream()
+                        .noneMatch(type -> type.isArray() || type.isAssignableTo(Iterable.class)
+                                || type.isAssignableTo(Map.class) || type.isAssignableTo(BaseStream.class))))
+                .because("a bare list has no place for a page or a total, so it ends up returning every row. "
+                        + "Fix: return a ...PageDto and read one page, as ProductController.findPage does")
                 .check(PRODUCTION_CODE);
     }
 
