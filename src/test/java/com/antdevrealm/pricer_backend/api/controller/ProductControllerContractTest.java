@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Written from issue #53's acceptance criteria. Extends ProductControllerTest, does not repeat it. */
+/** Written from the acceptance criteria of issues #53 and #56. Extends ProductControllerTest, does not repeat it. */
 @IntegrationTest
 @Transactional
 class ProductControllerContractTest {
@@ -77,14 +77,15 @@ class ProductControllerContractTest {
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(content().json("[" + String.join(",",
+                .andExpect(content().json("{\"page\": 0, \"size\": 20, \"totalProducts\": 5, \"totalPages\": 1, "
+                        + "\"products\": [" + String.join(",",
                         json("a-never", "null", "null", "NO_CURRENT_PRICE"),
                         json("b-stale", "1.50", quoted(today.minusDays(4)), "NO_CURRENT_PRICE"),
                         json("c-gone", "null", quoted(today), "NO_CURRENT_PRICE"),
                         json("d-new", "1.50", quoted(today), "STILL_LEARNING"),
                         """
                         {"slug": "e-unsold", "name": "e-unsold", "category": "dairy", "unitType": "WEIGHT",
-                         "stores": []}""") + "]", STRICT));
+                         "stores": []}""") + "]}", STRICT));
     }
 
     @Test
@@ -100,7 +101,7 @@ class ProductControllerContractTest {
             addProductWithTwoStores(number, billa, billaOutlet);
         }
 
-        assertThat(forOne).isBetween(1L, 2L);
+        assertThat(forOne).isBetween(1L, 4L);
         assertThat(statementsOfOneRequest()).isEqualTo(forOne);
     }
 
@@ -121,7 +122,7 @@ class ProductControllerContractTest {
         }
 
         List<String> selects = statements.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
-        assertThat(selects).hasSizeBetween(1, 2).allSatisfy(sql -> assertThat(sql)
+        assertThat(selects).hasSizeBetween(1, 4).allSatisfy(sql -> assertThat(sql)
                 .contains("select")
                 .doesNotContain("created_at", "website_url", ".ean", "brand", "pack_size", "pack_unit",
                         "base_factor", "catalog_refreshed_at", "fetched_at", "ingestion_run_id",
@@ -145,7 +146,7 @@ class ProductControllerContractTest {
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            mockMvc.perform(get("/api/products")).andExpect(status().isOk());
+            mockMvc.perform(get("/api/products?size=100")).andExpect(status().isOk());
             assertThat(statistics.getEntityLoadCount()).isZero();
             return statistics.getPrepareStatementCount();
         } finally {

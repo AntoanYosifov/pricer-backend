@@ -452,7 +452,7 @@ class ProductServiceContractTest {
     }
 
     private List<ProductDto> findAll(BadgeProperties badgeProperties) {
-        return new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK).findAll();
+        return new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK).findPage("", "", 0, 100).products();
     }
 
     private StorePriceDto onlyStore(BadgeProperties badgeProperties) {

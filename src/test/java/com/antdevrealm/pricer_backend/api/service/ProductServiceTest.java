@@ -5,6 +5,7 @@ import com.antdevrealm.pricer_backend.api.dto.BadgeDto;
 import com.antdevrealm.pricer_backend.api.dto.DailyPriceDto;
 import com.antdevrealm.pricer_backend.api.dto.ProductDetailsDto;
 import com.antdevrealm.pricer_backend.api.dto.ProductDto;
+import com.antdevrealm.pricer_backend.api.dto.ProductPageDto;
 import com.antdevrealm.pricer_backend.api.dto.StoreDetailsDto;
 import com.antdevrealm.pricer_backend.api.dto.StorePriceDto;
 import com.antdevrealm.pricer_backend.badge.enums.BadgeType;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -65,7 +67,7 @@ class ProductServiceTest {
 
     @Test
     void withoutProductsTheListIsEmpty() {
-        assertThat(productService.findAll()).isEmpty();
+        assertThat(allProducts()).isEmpty();
     }
 
     @Test
@@ -73,7 +75,7 @@ class ProductServiceTest {
         UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
         observe(butter, sparDefaultOutlet, 0, "1.70");
 
-        assertThat(productService.findAll()).containsExactly(new ProductDto("butter", "Butter", "milch",
+        assertThat(allProducts()).containsExactly(new ProductDto("butter", "Butter", "milch",
                 UnitType.WEIGHT, List.of(new StorePriceDto("spar", "SPAR", "https://example.org/butter",
                 new BigDecimal("1.70"), TODAY, new BadgeDto(BadgeType.STILL_LEARNING, null, null)))));
     }
@@ -87,7 +89,7 @@ class ProductServiceTest {
         observe(listing(milk, billa, "https://example.org/b"), billaOutlet, 0, "1.29");
         listing(product("butter", "Butter"), spar, "https://example.org/butter");
 
-        List<ProductDto> productDtos = productService.findAll();
+        List<ProductDto> productDtos = allProducts();
 
         assertThat(productDtos).extracting(ProductDto::slug).containsExactly("butter", "vollmilch");
         assertThat(productDtos.getLast().stores()).extracting(StorePriceDto::retailerCode).containsExactly("billa", "spar");
@@ -99,7 +101,7 @@ class ProductServiceTest {
     void aProductNoRetailerSellsHasNoStores() {
         product("butter", "Butter");
 
-        assertThat(productService.findAll()).singleElement()
+        assertThat(allProducts()).singleElement()
                 .satisfies(productDto -> assertThat(productDto.stores()).isEmpty());
     }
 
@@ -164,7 +166,7 @@ class ProductServiceTest {
         UUID milk = listing(product("vollmilch", "Vollmilch"), spar, "https://example.org/milk");
         observeDays(milk, 0, 15, "1.19");
 
-        assertThat(productService.findAll()).extracting(productDto -> productDto.stores().getFirst().badge())
+        assertThat(allProducts()).extracting(productDto -> productDto.stores().getFirst().badge())
                 .containsExactly(new BadgeDto(BadgeType.LOWEST_SEEN, new BigDecimal("2.00"), new BigDecimal("25.0")),
                         new BadgeDto(BadgeType.NORMAL, new BigDecimal("1.19"), new BigDecimal("0.0")));
     }
@@ -193,15 +195,15 @@ class ProductServiceTest {
     }
 
     @Test
-    void fiftyProductsTakeTheSameTwoStatementsAsOne() {
+    void fiftyProductsTakeTheSameThreeStatementsAsOne() {
         observe(listing(product("p-0", "P"), spar, "https://example.org/0"), sparDefaultOutlet, 0, "1.00");
-        assertThat(statementsOf(productService::findAll)).isEqualTo(2);
+        assertThat(statementsOf(this::allProducts)).isEqualTo(3);
 
         for (int number = 1; number < 50; number++) {
             observe(listing(product("p-" + number, "P"), spar, "https://example.org/" + number), sparDefaultOutlet, 0,
                     "1.00");
         }
-        assertThat(statementsOf(productService::findAll)).isEqualTo(2);
+        assertThat(statementsOf(this::allProducts)).isEqualTo(3);
     }
 
     @Test
@@ -225,7 +227,7 @@ class ProductServiceTest {
 
         ProductDetailsDto productDetailsDto = productService.findBySlug("butter").orElseThrow();
 
-        assertThat(withoutHistory(productDetailsDto)).isEqualTo(productService.findAll().getFirst());
+        assertThat(withoutHistory(productDetailsDto)).isEqualTo(allProducts().getFirst());
         assertThat(productDetailsDto.stores()).extracting(storeDetailsDto -> storeDetailsDto.history().size())
                 .containsExactly(1, 16);
         assertThat(productDetailsDto.stores().getFirst().history())
@@ -297,6 +299,121 @@ class ProductServiceTest {
                 .extracting(storeDetailsDto -> storeDetailsDto.history().size()).containsExactly(1, 90, 90);
     }
 
+    @Test
+    void thePagesHoldEveryProductOnceWithTheTotals() {
+        for (String slug : List.of("e", "c", "a", "d", "b")) {
+            product(slug, "P");
+        }
+
+        assertThat(slugsOf(productService.findPage("", "", 0, 2))).containsExactly("a", "b");
+        assertThat(slugsOf(productService.findPage("", "", 1, 2))).containsExactly("c", "d");
+        assertThat(productService.findPage("", "", 2, 2)).satisfies(productPageDto -> {
+            assertThat(slugsOf(productPageDto)).containsExactly("e");
+            assertThat(productPageDto).extracting(ProductPageDto::page, ProductPageDto::size,
+                    ProductPageDto::totalProducts, ProductPageDto::totalPages).containsExactly(2, 2, 5L, 3);
+        });
+    }
+
+    @Test
+    void aPagePastTheEndIsEmptyAndKeepsTheTotals() {
+        product("butter", "Butter");
+
+        assertThat(productService.findPage("", "", 1, 20))
+                .isEqualTo(new ProductPageDto(List.of(), 1, 20, 1, 1));
+        assertThat(productService.findPage("", "", Integer.MAX_VALUE, 100))
+                .isEqualTo(new ProductPageDto(List.of(), Integer.MAX_VALUE, 100, 1, 1));
+    }
+
+    @Test
+    void aProductWithSeveralStoresCountsOnceAndKeepsThemAll() {
+        UUID billa = retailer("billa", "BILLA");
+        UUID butter = product("butter", "Butter");
+        listing(butter, spar, "https://example.org/s");
+        listing(butter, billa, "https://example.org/b");
+        product("milch", "Milch");
+
+        ProductPageDto productPageDto = productService.findPage("", "", 0, 1);
+
+        assertThat(productPageDto.products()).singleElement()
+                .satisfies(productDto -> assertThat(productDto.stores()).hasSize(2));
+        assertThat(productPageDto.totalProducts()).isEqualTo(2);
+    }
+
+    @Test
+    void theSearchMatchesPartOfTheNameOrTheSlugInAnyCase() {
+        product("olivenoel", "Olivenöl");
+        product("oel-dose", "Fisch");
+        product("butter", "Butter");
+
+        assertThat(search("ÖL")).containsExactly("olivenoel");
+        assertThat(search("OEL")).containsExactly("oel-dose", "olivenoel");
+        assertThat(search("  utt ")).containsExactly("butter");
+        assertThat(search("   ")).hasSize(3);
+        assertThat(search("kaviar")).isEmpty();
+    }
+
+    @Test
+    void wildcardsInTheSearchAreOrdinaryCharacters() {
+        product("vollmilch", "Vollmilch 3,5% Fett");
+        product("butter", "Butter");
+        product("odd", "a_b\\c");
+
+        assertThat(search("%")).containsExactly("vollmilch");
+        assertThat(search("5% f")).containsExactly("vollmilch");
+        assertThat(search("_")).containsExactly("odd");
+        assertThat(search("\\")).containsExactly("odd");
+    }
+
+    @Test
+    void theCategoryIsExactAndCombinesWithTheSearchBeforeThePageIsPicked() {
+        product("a-milch", "Milch");
+        product("b-milch", "Milch");
+        product("c-saft", "Saft");
+        category = id("INSERT INTO category (slug) VALUES ('milch-vegan') RETURNING id");
+        product("a-hafermilch", "Hafermilch");
+
+        assertThat(slugsOf(productService.findPage("", "milch", 0, 20))).containsExactly("a-milch", "b-milch", "c-saft");
+        assertThat(slugsOf(productService.findPage("", "mil", 0, 20))).isEmpty();
+        assertThat(slugsOf(productService.findPage("", " ", 0, 20))).hasSize(4);
+        ProductPageDto secondProductPageDto = productService.findPage("milch", "milch", 1, 1);
+        assertThat(slugsOf(secondProductPageDto)).containsExactly("b-milch");
+        assertThat(secondProductPageDto.totalProducts()).isEqualTo(2);
+    }
+
+    @Test
+    void onlyThePricesOfThePageAreRead() {
+        observeDays(listing(product("a", "A"), spar, "https://example.org/a"), 0, 5, "1.00");
+        observeDays(listing(product("b", "B"), spar, "https://example.org/b"), 0, 90, "1.00");
+
+        assertThat(priceRowsReadBy(() -> productService.findPage("", "", 0, 1))).isEqualTo(5);
+    }
+
+    private List<ProductDto> allProducts() {
+        return productService.findPage("", "", 0, 100).products();
+    }
+
+    private List<String> search(String search) {
+        return slugsOf(productService.findPage(search, "", 0, 20));
+    }
+
+    private static List<String> slugsOf(ProductPageDto productPageDto) {
+        return productPageDto.products().stream().map(ProductDto::slug).toList();
+    }
+
+    private long priceRowsReadBy(Runnable call) {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            call.run();
+            return Arrays.stream(statistics.getQueries())
+                    .filter(query -> query.contains("PriceObservationEntity"))
+                    .mapToLong(query -> statistics.getQueryStatistics(query).getExecutionRowCount()).sum();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
     private List<DailyPriceDto> historyOf(String slug) {
         return productService.findBySlug(slug).orElseThrow().stores().getFirst().history();
     }
@@ -326,7 +443,7 @@ class ProductServiceTest {
     }
 
     private StorePriceDto onlyStore() {
-        return productService.findAll().getFirst().stores().getFirst();
+        return allProducts().getFirst().stores().getFirst();
     }
 
     private void observeDays(UUID listing, int newestDaysAgo, int days, String price) {

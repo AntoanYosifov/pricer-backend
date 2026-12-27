@@ -44,8 +44,9 @@ class ProductControllerTest {
     }
 
     @Test
-    void withoutProductsTheAnswerIsAnEmptyArray() throws Exception {
-        mockMvc.perform(get("/api/products")).andExpect(status().isOk()).andExpect(content().json("[]", STRICT));
+    void withoutProductsThePageIsEmpty() throws Exception {
+        mockMvc.perform(get("/api/products")).andExpect(status().isOk()).andExpect(content().json("""
+                {"products": [], "page": 0, "size": 20, "totalProducts": 0, "totalPages": 0}""", STRICT));
     }
 
     @Test
@@ -54,11 +55,35 @@ class ProductControllerTest {
         insertButter(today);
 
         mockMvc.perform(get("/api/products")).andExpect(status().isOk()).andExpect(content().json("""
-                [{"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
+                {"page": 0, "size": 20, "totalProducts": 1, "totalPages": 1, "products": [
+                 {"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
                   {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
                    "price": 1.60, "observedOn": "%s",
-                   "badge": {"type": "LOWEST_SEEN", "usualPrice": 2.00, "percentBelowUsual": 20.0}}]}]"""
+                   "badge": {"type": "LOWEST_SEEN", "usualPrice": 2.00, "percentBelowUsual": 20.0}}]}]}"""
                 .formatted(today), STRICT));
+    }
+
+    @Test
+    void thePageParametersReachTheAnswer() throws Exception {
+        insertButter(LocalDate.now(clock));
+        jdbc.update("INSERT INTO product (slug, name, category_id, unit_type) "
+                + "SELECT 'buttermilch', 'Buttermilch', id, 'VOLUME' FROM category");
+
+        mockMvc.perform(get("/api/products?search=MILCH&category=butter&page=1&size=1")).andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"products": [], "page": 1, "size": 1, "totalProducts": 1, "totalPages": 1}""", STRICT));
+    }
+
+    @Test
+    void aPageThatCannotExistIsRefusedWithTheReason() throws Exception {
+        for (String query : List.of("page=-1", "size=0", "size=-1", "size=101", "page=x", "size=1.5",
+                "page=2147483648")) {
+            assertThat(mockMvc.perform(get("/api/products?" + query)).andReturn().getResponse().getStatus())
+                    .as(query).isEqualTo(400);
+        }
+        mockMvc.perform(get("/api/products?size=100")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/products?size=101")).andExpect(content().json("""
+                {"status": 400, "detail": "size must be between 1 and 100"}"""));
     }
 
     @Test
@@ -156,7 +181,7 @@ class ProductControllerTest {
         observe("normal", today, 0, "1.19");
         observe("future", today, -1, "9.99");
 
-        JsonNode list = json("/api/products");
+        JsonNode list = json("/api/products").get("products");
         JsonNode details = json("/api/products/butter");
         for (JsonNode store : details.get("stores")) {
             assertThat(store.has("history")).isTrue();
