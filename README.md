@@ -19,7 +19,7 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 | Alerts when a daily run fails or never starts | Running since 19 December 2026 |
 | National price trend from Statistik Austria | Planned |
 | Price badge from the tracked history | Done |
-| REST API | Started: product list with prices and badges |
+| REST API | Product list and product details with price history |
 | Price per kilo, litre or piece | Planned |
 | Frontend | Planned |
 | BILLA as the second retailer | Planned |
@@ -106,6 +106,12 @@ curl http://localhost:8081/api/products
 ```
 
 It returns every product with its latest price per store and the badge for that price. A price older than three days is still shown with its date, but gets no judgment.
+
+```bash
+curl http://localhost:8081/api/products/butter
+```
+
+It returns one product, with the same fields plus the last 90 days of prices per store, oldest first. A `null` price means the product was unavailable that day. A day that was never recorded is left out, so a gap stays visible.
 
 ### Tests
 
