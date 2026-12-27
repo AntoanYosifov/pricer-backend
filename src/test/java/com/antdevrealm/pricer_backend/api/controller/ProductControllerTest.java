@@ -14,6 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -77,8 +78,8 @@ class ProductControllerTest {
     @Test
     void aPageThatCannotExistIsRefusedWithTheReason() throws Exception {
         for (String query : List.of("page=-1", "size=0", "size=-1", "size=101", "page=x", "size=1.5",
-                "page=2147483648")) {
-            assertThat(mockMvc.perform(get("/api/products?" + query)).andReturn().getResponse().getStatus())
+                "page=2147483648", "search=a%00", "category=%00")) {
+            assertThat(mockMvc.perform(get(URI.create("/api/products?" + query))).andReturn().getResponse().getStatus())
                     .as(query).isEqualTo(400);
         }
         mockMvc.perform(get("/api/products?size=100")).andExpect(status().isOk());

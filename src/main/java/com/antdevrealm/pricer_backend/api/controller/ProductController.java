@@ -36,6 +36,10 @@ class ProductController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "size must be between 1 and " + MAXIMUM_PAGE_SIZE);
         }
+        // PostgreSQL can't store this character in a text and refuses the whole query.
+        if (search.indexOf('\0') >= 0 || category.indexOf('\0') >= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "search and category must not contain a null character");
+        }
         return productService.findPage(search, category, page, size);
     }
 
