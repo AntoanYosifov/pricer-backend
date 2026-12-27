@@ -44,6 +44,40 @@ class ProductControllerTest {
     @Test
     void theAnswerHasTheAgreedShape() throws Exception {
         LocalDate today = LocalDate.now(clock);
+        insertButter(today);
+
+        mockMvc.perform(get("/api/products")).andExpect(status().isOk()).andExpect(content().json("""
+                [{"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
+                  {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
+                   "price": 1.60, "observedOn": "%s",
+                   "badge": {"type": "LOWEST_SEEN", "usualPrice": 2.00, "percentBelowUsual": 20.0}}]}]"""
+                .formatted(today), STRICT));
+    }
+
+    @Test
+    void theDetailsHaveTheAgreedShape() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        insertButter(today);
+        jdbc.update("DELETE FROM price_observation WHERE observed_on < ?", today.minusDays(1));
+        jdbc.update("UPDATE price_observation SET on_promotion = true WHERE observed_on = ?", today);
+
+        mockMvc.perform(get("/api/products/butter")).andExpect(status().isOk()).andExpect(content().json("""
+                {"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
+                  {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
+                   "price": 1.60, "observedOn": "%s",
+                   "badge": {"type": "STILL_LEARNING", "usualPrice": null, "percentBelowUsual": null},
+                   "history": [
+                     {"observedOn": "%s", "price": 2.00, "onPromotion": null},
+                     {"observedOn": "%s", "price": 1.60, "onPromotion": true}]}]}"""
+                .formatted(today, today.minusDays(1), today), STRICT));
+    }
+
+    @Test
+    void anUnknownSlugIsNotFound() throws Exception {
+        mockMvc.perform(get("/api/products/butter")).andExpect(status().isNotFound());
+    }
+
+    private void insertButter(LocalDate today) {
         jdbc.execute("""
                 WITH c AS (INSERT INTO category (slug) VALUES ('butter') RETURNING id),
                      p AS (INSERT INTO product (slug, name, category_id, unit_type)
@@ -57,12 +91,5 @@ class ProductControllerTest {
                 INSERT INTO price_observation (retailer_product_id, outlet_id, observed_on, fetched_at, status, price)
                 SELECT l.id, o.id, DATE '%s' - daysAgo, now(), 'OK', CASE daysAgo WHEN 0 THEN 1.60 ELSE 2.00 END
                 FROM l, o, generate_series(0, 14) AS daysAgo""".formatted(today));
-
-        mockMvc.perform(get("/api/products")).andExpect(status().isOk()).andExpect(content().json("""
-                [{"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
-                  {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
-                   "price": 1.60, "observedOn": "%s",
-                   "badge": {"type": "LOWEST_SEEN", "usualPrice": 2.00, "percentBelowUsual": 20.0}}]}]"""
-                .formatted(today), STRICT));
     }
 }
