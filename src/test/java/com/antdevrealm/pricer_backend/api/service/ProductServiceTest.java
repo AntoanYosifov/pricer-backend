@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @IntegrationTest
 @Transactional
-class ProductListServiceTest {
+class ProductServiceTest {
 
     // 23:30 UTC on the 24th is already the 25th in Vienna.
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-24T23:30:00Z"), ZoneId.of("Europe/Vienna"));
@@ -46,14 +46,14 @@ class ProductListServiceTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    ProductListService productListService;
+    ProductService productService;
     UUID category;
     UUID spar;
     UUID sparDefaultOutlet;
 
     @BeforeEach
     void setUp() {
-        productListService = new ProductListService(productRepo, priceObservationRepo, badgeProperties, CLOCK);
+        productService = new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK);
         category = id("INSERT INTO category (slug) VALUES ('milch') RETURNING id");
         spar = retailer("spar", "SPAR");
         sparDefaultOutlet = outlet(spar, "8999", true);
@@ -61,7 +61,7 @@ class ProductListServiceTest {
 
     @Test
     void withoutProductsTheListIsEmpty() {
-        assertThat(productListService.findAll()).isEmpty();
+        assertThat(productService.findAll()).isEmpty();
     }
 
     @Test
@@ -69,7 +69,7 @@ class ProductListServiceTest {
         UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
         observe(butter, sparDefaultOutlet, 0, "1.70");
 
-        assertThat(productListService.findAll()).containsExactly(new ProductDto("butter", "Butter", "milch",
+        assertThat(productService.findAll()).containsExactly(new ProductDto("butter", "Butter", "milch",
                 UnitType.WEIGHT, List.of(new StorePriceDto("spar", "SPAR", "https://example.org/butter",
                 new BigDecimal("1.70"), TODAY, new BadgeDto(BadgeType.STILL_LEARNING, null, null)))));
     }
@@ -83,7 +83,7 @@ class ProductListServiceTest {
         observe(listing(milk, billa, "https://example.org/b"), billaOutlet, 0, "1.29");
         listing(product("butter", "Butter"), spar, "https://example.org/butter");
 
-        List<ProductDto> productDtos = productListService.findAll();
+        List<ProductDto> productDtos = productService.findAll();
 
         assertThat(productDtos).extracting(ProductDto::slug).containsExactly("butter", "vollmilch");
         assertThat(productDtos.getLast().stores()).extracting(StorePriceDto::retailerCode).containsExactly("billa", "spar");
@@ -95,7 +95,7 @@ class ProductListServiceTest {
     void aProductNoRetailerSellsHasNoStores() {
         product("butter", "Butter");
 
-        assertThat(productListService.findAll()).singleElement()
+        assertThat(productService.findAll()).singleElement()
                 .satisfies(productDto -> assertThat(productDto.stores()).isEmpty());
     }
 
@@ -160,7 +160,7 @@ class ProductListServiceTest {
         UUID milk = listing(product("vollmilch", "Vollmilch"), spar, "https://example.org/milk");
         observeDays(milk, 0, 15, "1.19");
 
-        assertThat(productListService.findAll()).extracting(productDto -> productDto.stores().getFirst().badge())
+        assertThat(productService.findAll()).extracting(productDto -> productDto.stores().getFirst().badge())
                 .containsExactly(new BadgeDto(BadgeType.LOWEST_SEEN, new BigDecimal("2.00"), new BigDecimal("25.0")),
                         new BadgeDto(BadgeType.NORMAL, new BigDecimal("1.19"), new BigDecimal("0.0")));
     }
@@ -205,7 +205,7 @@ class ProductListServiceTest {
         statistics.setStatisticsEnabled(true);
         try {
             statistics.clear();
-            productListService.findAll();
+            productService.findAll();
             assertThat(statistics.getEntityLoadCount()).isZero();
             return statistics.getPrepareStatementCount();
         } finally {
@@ -214,7 +214,7 @@ class ProductListServiceTest {
     }
 
     private StorePriceDto onlyStore() {
-        return productListService.findAll().getFirst().stores().getFirst();
+        return productService.findAll().getFirst().stores().getFirst();
     }
 
     private void observeDays(UUID listing, int newestDaysAgo, int days, String price) {

@@ -1,7 +1,7 @@
 package com.antdevrealm.pricer_backend.api.controller;
 
 import com.antdevrealm.pricer_backend.api.dto.ProductDto;
-import com.antdevrealm.pricer_backend.api.service.ProductListService;
+import com.antdevrealm.pricer_backend.api.service.ProductService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,14 +12,14 @@ import java.util.List;
 @RequestMapping("/api/products")
 class ProductController {
 
-    private final ProductListService productListService;
+    private final ProductService productService;
 
-    ProductController(ProductListService productListService) {
-        this.productListService = productListService;
+    ProductController(ProductService productService) {
+        this.productService = productService;
     }
 
     @GetMapping
     List<ProductDto> findAll() {
-        return productListService.findAll();
+        return productService.findAll();
     }
 }

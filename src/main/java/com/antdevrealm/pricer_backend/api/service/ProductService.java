@@ -24,7 +24,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-public class ProductListService {
+public class ProductService {
 
     private static final int MONEY_SCALE = 2;
 
@@ -33,8 +33,8 @@ public class ProductListService {
     private final BadgeThresholds badgeThresholds;
     private final Clock clock;
 
-    public ProductListService(ProductRepository productRepo, PriceObservationRepository priceObservationRepo,
-                              BadgeProperties badgeProperties, Clock clock) {
+    public ProductService(ProductRepository productRepo, PriceObservationRepository priceObservationRepo,
+                          BadgeProperties badgeProperties, Clock clock) {
         this.productRepo = productRepo;
         this.priceObservationRepo = priceObservationRepo;
         this.badgeThresholds = badgeProperties.toBadgeThresholds();

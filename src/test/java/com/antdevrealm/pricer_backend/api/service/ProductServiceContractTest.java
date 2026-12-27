@@ -24,10 +24,10 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Written from issue #53's acceptance criteria. Extends ProductListServiceTest, does not repeat it. */
+/** Written from issue #53's acceptance criteria. Extends ProductServiceTest, does not repeat it. */
 @IntegrationTest
 @Transactional
-class ProductListServiceContractTest {
+class ProductServiceContractTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-25T09:00:00Z"), ZoneId.of("Europe/Vienna"));
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 25);
@@ -237,7 +237,7 @@ class ProductListServiceContractTest {
     }
 
     private List<ProductDto> findAll(BadgeProperties badgeProperties) {
-        return new ProductListService(productRepo, priceObservationRepo, badgeProperties, CLOCK).findAll();
+        return new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK).findAll();
     }
 
     private StorePriceDto onlyStore(BadgeProperties badgeProperties) {
