@@ -110,7 +110,7 @@ public class ProductService {
         String plainSearch = search.toLowerCase(Locale.ROOT)
                 .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
                 .replaceAll("[\\\\%_]", "\\\\$0");
-        return Arrays.stream(plainSearch.split("\\s+"))
+        return Arrays.stream(plainSearch.split("(?U)\\s+"))
                 .filter(word -> !word.isEmpty())
                 .map(word -> "%" + word + "%")
                 .toArray(String[]::new);
