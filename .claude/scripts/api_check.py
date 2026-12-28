@@ -74,16 +74,19 @@ def edges_of_the_list():
 def filters_of_the_list():
     products = all_products()
     word, category = "milch", products[0]["category"]
-    both = next(product for product in products if product["category"] == category)["slug"]
+    slug = products[0]["slug"]
 
     def matches(product, text):
         return any(text in product[field].lower() for field in ("slug", "name", "category"))
 
+    expect(any(matches(p, word) and p["category"] != word for p in products), f"every {word} match is in {word}, choose another word")
     for query, expected in (
         (f"search={word.upper()}", [p for p in products if matches(p, word)]),
         ("search=k%C3%A4se", [p for p in products if matches(p, "käse") or matches(p, "kaese")]),
         (f"category={category}", [p for p in products if p["category"] == category]),
-        (f"search={both}&category={category}", [p for p in products if matches(p, both) and p["category"] == category]),
+        # The search decides the first of these, the category the second: Milchschokolade is not in milch.
+        (f"search={slug}&category={category}", [p for p in products if matches(p, slug) and p["category"] == category]),
+        (f"search={word}&category={word}", [p for p in products if matches(p, word) and p["category"] == word]),
     ):
         expect(expected, f"{query}: nothing to find, choose another value")
         found = page_of_products(f"size=100&{query}")

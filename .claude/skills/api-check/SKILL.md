@@ -10,20 +10,20 @@ route isn't there, or the JSON differs from what the services return.
 
 ## Run it
 
-`.claude/scripts/api-check.sh`
+Run the API check command from CLAUDE.md → *Commands*.
 
 It starts this checkout on a free port with a database that is gone afterwards, so it needs no credentials, never touches the
 real prices and doesn't disturb an app that is already running. It needs Docker. Allow a timeout of 3 minutes.
 
 - **Exit 0:** every check passed. Quote the output as the evidence.
 - **Exit 1:** a check failed. Go on with the `systematic-debugging` skill. Never loosen a check to get green.
-- **Exit 2:** the app didn't start. The lines it prints say why, and the full log is named above them.
+- **Exit 2:** nothing was checked, usually because the app didn't start. The lines it prints say why, and name the full log.
 
 For calls by hand, add `--keep`. It prints the address and the command that stops the app. Stop it when you are done.
 
 ## When an endpoint is added or changed
 
-1. Add or change its function in `.claude/scripts/api_check.py`, marked `@check("<method and path>: <what it proves>")`. The
+1. Add or change its function in the checks file named there, marked `@check("<method and path>: <what it proves>")`. The
    list of these lines is the feature map: every endpoint has at least one.
 2. Check what a caller relies on: the status, the order, agreement between endpoints, the unknown case. Exact values belong in
    the tests.
