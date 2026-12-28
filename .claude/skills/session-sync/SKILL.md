@@ -7,7 +7,8 @@ description: Use at the start of a session or after /clear when there is no conc
 
 Goal: before any work, the user and Claude agree on where things stand. It's a read-only report and changes nothing.
 
-A session that already has a task skips this: check the branch and uncommitted work, then start.
+A session that starts with a task skips this: check the branch and uncommitted work, then start. An explicit question about
+where things stand always gets the full report.
 
 ## Steps
 

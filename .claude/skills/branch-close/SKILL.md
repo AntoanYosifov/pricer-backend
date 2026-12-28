@@ -23,7 +23,8 @@ behaviour doesn't; it gets main-session tests and the full suite.
     together. The user should never have to report back. CodeRabbit with nothing to say posts no review: it only edits its
     summary comment to "No actionable comments". Restart the watch after every push in step 9.
 8. **Video.** A short one per feature that explains the path from input to result and the decisions with their reasons, nothing
-    held back. The merge doesn't wait for it, and neither does the next piece of work. No way to make one in this session: say so.
+    held back. The merge doesn't wait for it, and neither does the next piece of work. Add a `Video:` line to the PR body with
+    its title, or `Video: missing` when this session can't make one. The weekly `defend-this` session reads that line.
 9. **Review loop** (CodeRabbit, human reviewers): `receiving-code-review` for every comment. Per comment:
     - verify it. If it's unclear, probe with a throwaway test. A probe that goes green on the first run gets mutated (e.g. remove the annotation it relies on) and must go red,
     - a real bug: failing test first, then fix and test commits, full suite, push,

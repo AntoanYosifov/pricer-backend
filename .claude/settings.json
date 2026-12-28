@@ -57,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Project workflow: if this session starts without a concrete task, invoke the session-sync skill before your first reply. With a task, start on it.'"
+            "command": "echo 'Project workflow: if this session starts without a concrete task, invoke the session-sync skill before your first reply. With a task, check the branch and uncommitted work, then start on it.'"
           }
         ]
       }

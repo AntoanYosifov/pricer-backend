@@ -24,8 +24,8 @@ Read-only: you report, the author fixes.
 ## Gather
 
 You already run in the repo root. A hook allows one plain read-only command per call: no pipes, no `git -C`, no `$( )`.
-`gh issue view <n>`, `git diff --stat main...HEAD`, `git diff main...HEAD`, then whatever code, migrations, seed data and docs you
-need. `docs/product.md` says what the product promises. Local docs may be missing in a fresh clone: say so in a first line.
+`gh issue view <n>`, then `gh issue view <n> --comments` for the decisions made later, `git diff --stat <base>...HEAD`,
+`git diff <base>...HEAD` (base: `main` unless you were given another), then whatever code, migrations, seed data and docs you need. `docs/product.md` says what the product promises. Local docs may be missing in a fresh clone: say so in a first line.
 
 ## 1. The issue
 

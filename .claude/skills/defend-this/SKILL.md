@@ -13,13 +13,17 @@ never start it unasked.
 
 ## 0. Pick the features
 
-List the pull requests opened or merged since the last session (`gh pr list --state all`) that have a video, and leave out what was
-already defended. Go through them one at a time, the riskiest decision first. The user says when it is enough for the week;
-the rest waits for the next session. For each feature, run steps 1 to 4.
+The user named a feature: take that one, whatever its age, with or without a video.
+
+Otherwise list every feature that hasn't been defended yet: the new pull requests, open or merged, plus what earlier sessions left
+over. The private defend-this log (CLAUDE.md → *Skills*) says what was defended. The `Video:` line in the PR body
+says whether there is a video; name the features without one instead of skipping them, and let the user choose. Go through the list one
+at a time, the riskiest decision first. The user says when it is enough for the week; the rest stays on the list. For each
+feature, run steps 1 to 4.
 
 ## 1. Pick the form
 
-Read the pull request: its commits, its diff (`gh pr diff <n>`), the parts that carry decisions, and the issue.
+Read the pull request: its commits, its diff, the parts that carry decisions, and the issue.
 
 - **On the code:** the user can take in the deciding code in one sitting (about 150 lines or 3 classes). Ask 2-3 questions.
 - **On a fundamental:** it is bigger than that. Pick **one** concept from it, and ask about it in a smaller case.
@@ -66,5 +70,5 @@ Wait until the user has read it and asked their questions.
 
 ## Close
 
-One short summary in chat: form, each question, ✅ solid / ⚠️ gap logged. Nothing about the result goes into commits, PRs, issues or
+Add the feature and the date to the defend-this log. Then one short summary in chat: form, each question, ✅ solid / ⚠️ gap logged. Nothing about the result goes into commits, PRs, issues or
 any committed file.
