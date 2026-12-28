@@ -24,8 +24,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,7 +55,7 @@ public class ProductService {
     public ProductPageDto findPage(String search, String category, int page, int size) {
         // JPA counts the skipped products in an int. This cap is still far past the last page.
         Pageable pageable = PageRequest.of(Math.min(page, Integer.MAX_VALUE / size), size);
-        Page<String> slugs = productRepo.findSlugs(toPattern(search), category.strip(), pageable);
+        Page<String> slugs = productRepo.findSlugs(toPatterns(search), category.strip(), pageable);
         return new ProductPageDto(findProducts(slugs.getContent()), page, size, slugs.getTotalElements(),
                 slugs.getTotalPages());
     }
@@ -103,9 +105,15 @@ public class ProductService {
                 .collect(Collectors.groupingBy(ObservedPriceDto::retailerProductId));
     }
 
-    /** Matches any part of a text. The characters that LIKE treats as wildcards become ordinary ones. */
-    private static String toPattern(String search) {
-        return "%" + search.strip().replaceAll("[\\\\%_]", "\\\\$0") + "%";
+    /** One per word, each matching any part of a text. The characters that LIKE treats as wildcards become ordinary ones. */
+    private static String[] toPatterns(String search) {
+        String plainSearch = search.toLowerCase(Locale.ROOT)
+                .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+                .replaceAll("[\\\\%_]", "\\\\$0");
+        return Arrays.stream(plainSearch.split("\\s+"))
+                .filter(word -> !word.isEmpty())
+                .map(word -> "%" + word + "%")
+                .toArray(String[]::new);
     }
 
     private ProductDto toProductDto(List<ProductListingDto> productListingDtos,

@@ -17,16 +17,18 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     /**
      * One page of products, as slugs. It joins no listings: a limit on those rows could cut off some of a product's
-     * stores. An empty category means all; a backslash in the pattern makes the next character an ordinary one.
+     * stores. A product matches when every pattern is found; no pattern and an empty category mean all. The replaced
+     * letters make "Käse" and the category "kaese" the same, so the patterns must spell them the same way.
      */
-    @Query("""
+    @Query(nativeQuery = true, value = """
             select p.slug
-            from ProductEntity p
-            join p.category c
-            where (lower(p.name) like lower(:pattern) escape '\\' or lower(p.slug) like lower(:pattern) escape '\\')
+            from product p
+            join category c on c.id = p.category_id
+            where replace(replace(replace(replace(lower(p.name || ' ' || p.slug || ' ' || c.slug),
+                    'ä', 'ae'), 'ö', 'oe'), 'ü', 'ue'), 'ß', 'ss') like all (cast(:patterns as text[]))
                 and (:category = '' or c.slug = :category)
             order by p.slug""")
-    Page<String> findSlugs(String pattern, String category, Pageable pageable);
+    Page<String> findSlugs(String[] patterns, String category, Pageable pageable);
 
     @Query("""
             select new com.antdevrealm.pricer_backend.catalog.dto.ProductListingDto(
