@@ -41,17 +41,7 @@ class ListLimitTest {
 
     @Test
     void noAnswerHoldsMoreThanOneHundredEntries() throws Exception {
-        // One more category, product, store and listing than an answer may hold.
-        jdbc.update("""
-                WITH n AS (SELECT generate_series(1, ?) AS number),
-                     c AS (INSERT INTO category (slug) SELECT 'c-' || number FROM n RETURNING id, slug),
-                     p AS (INSERT INTO product (slug, name, category_id, unit_type)
-                           SELECT replace(slug, 'c', 'p'), slug, (SELECT id FROM c WHERE slug = 'c-1'), 'WEIGHT'
-                           FROM c RETURNING id, name),
-                     r AS (INSERT INTO retailer (code, name, website_url)
-                           SELECT 'c-' || number, 'R', 'https://example.org' FROM n RETURNING id, code)
-                INSERT INTO retailer_product (retailer_id, product_id, external_id, url)
-                SELECT r.id, p.id, '1', 'https://example.org' FROM r JOIN p ON p.name = r.code""", LIMIT + 1);
+        fillEveryTable();
         MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
 
         List<String> paths = getPaths();
@@ -73,6 +63,41 @@ class ListLimitTest {
                 assertHoldsNoLongList(url + "?size=" + (LIMIT + 1), tooLarge);
             }
         }
+    }
+
+    /** Puts more rows into every table than an answer may hold, so a list of any of them would show. */
+    private void fillEveryTable() {
+        int rows = LIMIT + 1;
+        jdbc.update("""
+                WITH n AS (SELECT generate_series(1, ?) AS number),
+                     c AS (INSERT INTO category (slug) SELECT 'c-' || number FROM n RETURNING id, slug),
+                     p AS (INSERT INTO product (slug, name, category_id, unit_type)
+                           SELECT replace(slug, 'c', 'p'), slug, (SELECT id FROM c WHERE slug = 'c-1'), 'WEIGHT'
+                           FROM c RETURNING id, name),
+                     r AS (INSERT INTO retailer (code, name, website_url)
+                           SELECT 'c-' || number, 'R', 'https://example.org' FROM n RETURNING id, code)
+                INSERT INTO retailer_product (retailer_id, product_id, external_id, url)
+                SELECT r.id, p.id, '1', 'https://example.org' FROM r JOIN p ON p.name = r.code""", rows);
+        jdbc.update("""
+                INSERT INTO outlet (retailer_id, external_code, name, is_default)
+                SELECT id, '1', 'Outlet', true FROM retailer""");
+        jdbc.update("""
+                INSERT INTO ingestion_run (retailer_id, kind, status, started_at)
+                SELECT id, 'PRICE', 'SUCCESS', now() FROM retailer""");
+        jdbc.update("""
+                INSERT INTO price_observation (retailer_product_id, outlet_id, observed_on, fetched_at, status, price)
+                SELECT rp.id, o.id, CURRENT_DATE - day, now(), 'OK', 1
+                FROM retailer_product rp
+                JOIN product p ON p.id = rp.product_id AND p.slug = 'p-1'
+                JOIN outlet o ON o.retailer_id = rp.retailer_id
+                CROSS JOIN generate_series(0, ?) AS day""", LIMIT);
+
+        List<String> tables = jdbc.queryForList("SELECT tablename FROM pg_tables "
+                + "WHERE schemaname = current_schema() AND tablename <> 'flyway_schema_history'", String.class);
+        assertThat(tables).contains("price_observation").allSatisfy(table ->
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class))
+                        .as("table %s has too few rows to show a missing limit. Fix: fill it in fillEveryTable", table)
+                        .isGreaterThan(LIMIT));
     }
 
     private static void assertHoldsNoLongList(String url, MockHttpServletResponse answer) throws Exception {
