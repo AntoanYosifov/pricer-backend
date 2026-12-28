@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse guard for the `critic` subagent: Bash may only run read-only git/gh commands.
+# PreToolUse guard for the `critic` and `correctness-reviewer` subagents: Bash may only run read-only git/gh commands.
 # Exit 0 = allow, exit 2 = block (stderr is shown to the agent).
 set -euo pipefail
 # A hook that errors with any code but 2 lets the tool call through, so fail closed.
@@ -7,9 +7,9 @@ trap 'echo "critic: guard error, blocking." >&2; exit 2' ERR
 
 cmd=$(jq -r '.tool_input.command // ""')
 
-# No chaining, piping, redirection or substitution: one plain command only.
-if [[ "$cmd" =~ [\;\&\|\<\>\`] || "$cmd" == *'$('* ]]; then
-  echo "critic: one plain read-only command only (no ; & | < > \` or \$( ))." >&2
+# No chaining, piping, redirection or substitution: one plain command only. A newline chains as well.
+if [[ "$cmd" =~ [\;\&\|\<\>\`] || "$cmd" == *$'\n'* || "$cmd" == *'$('* ]]; then
+  echo "critic: one plain read-only command only (no newline ; & | < > \` or \$( ))." >&2
   exit 2
 fi
 
