@@ -353,6 +353,13 @@ class ProductServiceTest {
     }
 
     @Test
+    void theSearchFindsASlugWithUpperCaseLetters() {
+        product("BIO-EIER", "Zehnerpackung");
+
+        assertThat(search("bio-ei")).containsExactly("BIO-EIER");
+    }
+
+    @Test
     void wildcardsInTheSearchAreOrdinaryCharacters() {
         product("vollmilch", "Vollmilch 3,5% Fett");
         product("butter", "Butter");

@@ -76,6 +76,13 @@ class ProductControllerTest {
     }
 
     @Test
+    void anEmptyParameterMeansItsDefault() throws Exception {
+        mockMvc.perform(get("/api/products?search=&category=&page=&size=")).andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"products": [], "page": 0, "size": 20, "totalProducts": 0, "totalPages": 0}""", STRICT));
+    }
+
+    @Test
     void aPageThatCannotExistIsRefusedWithTheReason() throws Exception {
         for (String query : List.of("page=-1", "size=0", "size=-1", "size=101", "page=x", "size=1.5",
                 "page=2147483648", "search=a%00", "category=%00")) {
