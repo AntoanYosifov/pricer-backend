@@ -109,7 +109,7 @@ It returns one page of products, each with its latest price per store and the ba
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `search` | none | Part of the name or slug, in upper or lower case |
+| `search` | none | Words that must all appear in the name, slug or category, in any order. Upper and lower case are the same, and so are `ä` and `ae` |
 | `category` | none | The exact slug of one category |
 | `page` | `0` | Page number, starting at 0 |
 | `size` | `20` | Products per page, at most 100 |

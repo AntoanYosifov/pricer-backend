@@ -319,15 +319,16 @@ class ProductControllerContractTest {
     }
 
     @Test
-    void theSearchLooksAtTheNameAndTheSlugOnlyEachOnItsOwn() throws Exception {
+    void theSearchLooksAtTheNameTheSlugAndTheCategoryEachOnItsOwn() throws Exception {
         jdbc.update("INSERT INTO product (slug, name, category_id, unit_type) VALUES ('def', 'Abc', ?, 'WEIGHT')",
                 category);
         listing(id("SELECT id FROM product WHERE slug = 'def'"), spar, "778899");
 
         assertThat(slugs(answer("search=abc"))).containsExactly("def");
         assertThat(slugs(answer("search=DEF"))).containsExactly("def");
-        // across the two columns, the category, the retailer, the url and the article number
-        for (String search : List.of("cd", "c%20d", "cDe", "fa", "dairy", "spar", "example.org", "778899", "weight")) {
+        assertThat(slugs(answer("search=DAIRY"))).containsExactly("def");
+        // across two columns, the retailer, the url and the article number
+        for (String search : List.of("cd", "cDe", "fa", "fd", "spar", "example.org", "778899", "weight")) {
             assertThat(slugs(answer("search=" + search))).as(search).isEmpty();
         }
     }

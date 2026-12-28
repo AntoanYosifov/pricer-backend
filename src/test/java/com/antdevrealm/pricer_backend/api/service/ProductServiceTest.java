@@ -345,7 +345,7 @@ class ProductServiceTest {
         product("oel-dose", "Fisch");
         product("butter", "Butter");
 
-        assertThat(search("ÖL")).containsExactly("olivenoel");
+        assertThat(search("ÖL")).containsExactly("oel-dose", "olivenoel");
         assertThat(search("OEL")).containsExactly("oel-dose", "olivenoel");
         assertThat(search("  utt ")).containsExactly("butter");
         assertThat(search("   ")).hasSize(3);
@@ -357,6 +357,29 @@ class ProductServiceTest {
         product("BIO-EIER", "Zehnerpackung");
 
         assertThat(search("bio-ei")).containsExactly("BIO-EIER");
+    }
+
+    @Test
+    void theSearchFindsTheProductsOfACategory() {
+        UUID kaese = id("INSERT INTO category (slug) VALUES ('kaese') RETURNING id");
+        id("INSERT INTO product (slug, name, category_id, unit_type) VALUES ('gouda', 'Gouda in Scheiben', ?, 'WEIGHT') "
+                + "RETURNING id", kaese);
+        product("butter", "Butter");
+
+        for (String search : List.of("Käse", "KÄSE", "kaese", "käs")) {
+            assertThat(search(search)).as(search).containsExactly("gouda");
+        }
+    }
+
+    @Test
+    void everyWordOfTheSearchMustMatchInAnyOrder() {
+        product("vollmilch-haltbar", "Haltbare Vollmilch 3,5%");
+        product("vollmilch", "Vollmilch");
+        product("gouda-geschnitten", "Gouda in Scheiben");
+
+        assertThat(search("vollmilch haltbar")).containsExactly("vollmilch-haltbar");
+        assertThat(search("gouda  \t geschnitten")).containsExactly("gouda-geschnitten");
+        assertThat(search("gouda haltbar")).isEmpty();
     }
 
     @Test
@@ -373,16 +396,16 @@ class ProductServiceTest {
 
     @Test
     void theCategoryIsExactAndCombinesWithTheSearchBeforeThePageIsPicked() {
-        product("a-milch", "Milch");
-        product("b-milch", "Milch");
+        product("a-milch", "Frische Milch");
+        product("b-milch", "Frische Milch");
         product("c-saft", "Saft");
         category = id("INSERT INTO category (slug) VALUES ('milch-vegan') RETURNING id");
-        product("a-hafermilch", "Hafermilch");
+        product("a-hafermilch", "Frische Hafermilch");
 
         assertThat(slugsOf(productService.findPage("", "milch", 0, 20))).containsExactly("a-milch", "b-milch", "c-saft");
         assertThat(slugsOf(productService.findPage("", "mil", 0, 20))).isEmpty();
         assertThat(slugsOf(productService.findPage("", " ", 0, 20))).hasSize(4);
-        ProductPageDto secondProductPageDto = productService.findPage("milch", "milch", 1, 1);
+        ProductPageDto secondProductPageDto = productService.findPage("frisch", "milch", 1, 1);
         assertThat(slugsOf(secondProductPageDto)).containsExactly("b-milch");
         assertThat(secondProductPageDto.totalProducts()).isEqualTo(2);
     }
