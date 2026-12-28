@@ -379,6 +379,8 @@ class ProductServiceTest {
 
         assertThat(search("vollmilch haltbar")).containsExactly("vollmilch-haltbar");
         assertThat(search("gouda  \t geschnitten")).containsExactly("gouda-geschnitten");
+        assertThat(search("gouda\u00a0geschnitten")).as("no-break space").containsExactly("gouda-geschnitten");
+        assertThat(search("\u2003")).as("only an em space").hasSameSizeAs(search(""));
         assertThat(search("gouda haltbar")).isEmpty();
     }
 
