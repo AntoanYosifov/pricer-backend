@@ -1,4 +1,10 @@
 {
+  "effortLevel": "high",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "permissions": {
     "allow": [
       "Read(~/.gradle/caches/modules-2/files-2.1/org.springframework.boot/**)",
@@ -51,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Project workflow: before your first reply in this session, invoke the session-sync skill.'"
+            "command": "echo 'Project workflow: if this session starts without a concrete task, invoke the session-sync skill before your first reply. With a task, start on it.'"
           }
         ]
       }
