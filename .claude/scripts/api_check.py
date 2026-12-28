@@ -77,10 +77,11 @@ def filters_of_the_list():
     both = next(product for product in products if product["category"] == category)["slug"]
 
     def matches(product, text):
-        return text in product["slug"].lower() or text in product["name"].lower()
+        return any(text in product[field].lower() for field in ("slug", "name", "category"))
 
     for query, expected in (
         (f"search={word.upper()}", [p for p in products if matches(p, word)]),
+        ("search=k%C3%A4se", [p for p in products if matches(p, "käse") or matches(p, "kaese")]),
         (f"category={category}", [p for p in products if p["category"] == category]),
         (f"search={both}&category={category}", [p for p in products if matches(p, both) and p["category"] == category]),
     ):
