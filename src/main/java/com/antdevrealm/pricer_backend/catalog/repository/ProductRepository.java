@@ -21,4 +21,15 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             left join rp.retailer r
             order by p.slug, r.code, rp.externalId""")
     List<ProductListingDto> findAllListings();
+
+    @Query("""
+            select new com.antdevrealm.pricer_backend.catalog.dto.ProductListingDto(
+                p.slug, p.name, c.slug, p.unitType, rp.id, r.code, r.name, rp.url)
+            from ProductEntity p
+            join p.category c
+            left join RetailerProductEntity rp on rp.product = p
+            left join rp.retailer r
+            where p.slug = :slug
+            order by r.code, rp.externalId""")
+    List<ProductListingDto> findListingsBySlug(String slug);
 }

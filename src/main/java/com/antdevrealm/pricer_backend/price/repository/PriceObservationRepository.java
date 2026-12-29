@@ -22,4 +22,17 @@ public interface PriceObservationRepository extends Repository<PriceObservationE
             where o.isDefault = true and o.retailer = rp.retailer and po.observedOn between :firstDay and :lastDay
             order by po.observedOn desc""")
     List<ObservedPriceDto> findAtDefaultOutlets(LocalDate firstDay, LocalDate lastDay);
+
+    /** The same prices as {@link #findAtDefaultOutlets}, of one product only. */
+    @Query("""
+            select new com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto(
+                rp.id, po.observedOn, po.price, po.onPromotion)
+            from PriceObservationEntity po
+            join po.retailerProduct rp
+            join rp.product p
+            join po.outlet o
+            where p.slug = :productSlug
+                and o.isDefault = true and o.retailer = rp.retailer and po.observedOn between :firstDay and :lastDay
+            order by po.observedOn desc""")
+    List<ObservedPriceDto> findAtDefaultOutletsByProduct(String productSlug, LocalDate firstDay, LocalDate lastDay);
 }
