@@ -15,15 +15,17 @@ never start it unasked.
 
 The user named a feature: take that one, whatever its age, with or without a video.
 
-Otherwise list every feature that hasn't been defended yet: the new pull requests, open or merged (`gh pr list --state all`
-stops at 30 without `--limit`), plus what earlier sessions left over. The private defend-this log (CLAUDE.md → *Skills*) says what was defended. The `Video:` line in the PR body
-says whether there is a video; name the features without one instead of skipping them, and let the user choose. Go through the list one
-at a time, the riskiest decision first. The user says when it is enough for the week; the rest stays on the list. For each
-feature, run steps 1 to 4.
+Otherwise list every feature that hasn't been defended yet: all pull requests since the last session, open or merged (a listing
+that stops at a default limit isn't all of them), plus what earlier sessions left over. The private defend-this log
+(CLAUDE.md → *Skills*) says what was defended. The `Video:` line in the PR body says whether there is a video; name the features
+without one instead of skipping them, and let the user choose. Go through the list one at a time, the riskiest decision first.
+The user says when it is enough for the week; the rest stays on the list. For each feature, run steps 1 to 4 and *Close* before
+you start the next one.
 
 ## 1. Pick the form
 
-Read the pull request: its commits, its diff, the parts that carry decisions, and the issue.
+Read the pull request: its commits, its diff, the parts that carry decisions, and the issue. No pull request yet: read the branch's
+commits and diff against the main branch instead.
 
 - **On the code:** the user can take in the deciding code in one sitting (about 150 lines or 3 classes). Ask 2-3 questions.
 - **On a fundamental:** it is bigger than that. Pick **one** concept from it, and ask about it in a smaller case.
