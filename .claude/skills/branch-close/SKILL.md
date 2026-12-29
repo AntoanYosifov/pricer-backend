@@ -22,6 +22,9 @@ behaviour doesn't; it gets main-session tests and the full suite.
     skipped (CodeRabbit's review limit), a CI check failed, every check passed, or the PR closed. Never wait for two things
     together. The user should never have to report back. CodeRabbit with nothing to say posts no review: it only edits its
     summary comment to "No actionable comments". Restart the watch after every push in step 9.
+    Review limit reached (the free plan gives about one review per hour): the summary comment says when the next one is available.
+    Ask again after that time, once, and watch for the answer. With several PRs waiting, the riskiest change goes first. Until the
+    review is in, say that it's missing; don't call the PR reviewed.
 8. **Video.** A short one per feature that explains the path from input to result and the decisions with their reasons, nothing
     held back. The merge doesn't wait for it, and neither does the next piece of work. Add a `Video:` line to the PR body with
     its title, or `Video: missing` when this session can't make one. The weekly `defend-this` session reads that line.

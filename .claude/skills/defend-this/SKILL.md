@@ -15,8 +15,8 @@ never start it unasked.
 
 The user named a feature: take that one, whatever its age, with or without a video.
 
-Otherwise list every feature that hasn't been defended yet: the new pull requests, open or merged, plus what earlier sessions left
-over. The private defend-this log (CLAUDE.md → *Skills*) says what was defended. The `Video:` line in the PR body
+Otherwise list every feature that hasn't been defended yet: the new pull requests, open or merged (`gh pr list --state all`
+stops at 30 without `--limit`), plus what earlier sessions left over. The private defend-this log (CLAUDE.md → *Skills*) says what was defended. The `Video:` line in the PR body
 says whether there is a video; name the features without one instead of skipping them, and let the user choose. Go through the list one
 at a time, the riskiest decision first. The user says when it is enough for the week; the rest stays on the list. For each
 feature, run steps 1 to 4.
