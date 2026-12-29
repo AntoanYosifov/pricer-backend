@@ -56,6 +56,9 @@ public class RetailerProductEntity {
     @Column(name = "catalog_refreshed_at")
     private Instant catalogRefreshedAt;
 
+    @Column(name = "removed_from_seed_at")
+    private Instant removedFromSeedAt;
+
     @Generated
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
@@ -135,6 +138,21 @@ public class RetailerProductEntity {
 
     public Instant getCatalogRefreshedAt() {
         return catalogRefreshedAt;
+    }
+
+    public Instant getRemovedFromSeedAt() {
+        return removedFromSeedAt;
+    }
+
+    /** Hides it from the API. A second call keeps the first time. */
+    public void markRemovedFromSeed(Instant removedAt) {
+        if (removedFromSeedAt == null) {
+            removedFromSeedAt = Objects.requireNonNull(removedAt, "removedAt");
+        }
+    }
+
+    public void markInSeed() {
+        removedFromSeedAt = null;
     }
 
     public Instant getCreatedAt() {

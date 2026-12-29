@@ -436,6 +436,45 @@ class ProductServiceTest {
         return productService.findPage("", "", 0, 100).products();
     }
 
+    @Test
+    void aProductRemovedFromTheSeedIsNowhere() {
+        listing(product("butter", "Butter"), spar, "butter");
+        UUID gone = product("teebutter", "Teebutter");
+        UUID goneListing = listing(gone, spar, "teebutter");
+        observe(goneListing, sparDefaultOutlet, 0, "1.79");
+        removeFromSeed("product", gone);
+        removeFromSeed("retailer_product", goneListing);
+
+        // A full page, because only then is the total counted by the database.
+        ProductPageDto fullPage = productService.findPage("", "", 0, 1);
+        assertThat(slugsOf(fullPage)).containsExactly("butter");
+        assertThat(fullPage.totalProducts()).isEqualTo(1);
+        assertThat(search("butter")).containsExactly("butter");
+        assertThat(slugsOf(productService.findPage("", "milch", 0, 20))).containsExactly("butter");
+        assertThat(productService.findBySlug("teebutter")).isEmpty();
+    }
+
+    @Test
+    void aListingRemovedFromTheSeedHidesOnlyThatStore() {
+        UUID butter = product("butter", "Butter");
+        UUID sparListing = listing(butter, spar, "spar-butter");
+        UUID billaListing = listing(butter, retailer("billa", "BILLA"), "billa-butter");
+
+        removeFromSeed("retailer_product", billaListing);
+        assertThat(allProducts()).singleElement().satisfies(product ->
+                assertThat(product.stores()).extracting(StorePriceDto::retailerCode).containsExactly("spar"));
+        assertThat(productService.findBySlug("butter").orElseThrow().stores())
+                .extracting(StoreDetailsDto::retailerCode).containsExactly("spar");
+
+        removeFromSeed("retailer_product", sparListing);
+        assertThat(allProducts()).singleElement().satisfies(product -> assertThat(product.stores()).isEmpty());
+        assertThat(productService.findBySlug("butter").orElseThrow().stores()).isEmpty();
+    }
+
+    private void removeFromSeed(String table, UUID id) {
+        jdbc.update("UPDATE " + table + " SET removed_from_seed_at = now() WHERE id = ?", id);
+    }
+
     private List<String> search(String search) {
         return slugsOf(productService.findPage(search, "", 0, 20));
     }
