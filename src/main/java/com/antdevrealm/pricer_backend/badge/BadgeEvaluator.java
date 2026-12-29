@@ -24,7 +24,8 @@ public final class BadgeEvaluator {
 
     /**
      * The newest price point in the window is the current price, unless it is older than the maximum age: when fetching a
-     * product keeps failing, its last known price would otherwise be judged for weeks. While it is a promotion, the days of that promotion are
+     * product keeps failing, its last known price would otherwise be judged for weeks. A promotion is current only on
+     * the day it was seen, because it can end from one day to the next. While it is a promotion, the days of that promotion are
      * left out of the usual price: a long promotion would otherwise become its own usual price and read as normal.
      * Only days without a promotion count towards the minimum: after an early promotion, the normal price would otherwise
      * read as higher than usual.
@@ -35,7 +36,7 @@ public final class BadgeEvaluator {
         requireOnePerDate(pricePoints);
         LocalDate today = LocalDate.now(clock);
         List<PricePoint> newestFirstPricePoints = inWindow(pricePoints, badgeThresholds.windowDays(), today);
-        if (!startsWithCurrentPrice(newestFirstPricePoints, today.minusDays(badgeThresholds.maximumAgeDays()))) {
+        if (!startsWithCurrentPrice(newestFirstPricePoints, badgeThresholds.maximumAgeDays(), today)) {
             return BadgeResult.noCurrentPrice();
         }
 
@@ -81,11 +82,13 @@ public final class BadgeEvaluator {
                 .toList();
     }
 
-    private static boolean startsWithCurrentPrice(List<PricePoint> newestFirstPricePoints, LocalDate oldestAllowedDate) {
+    private static boolean startsWithCurrentPrice(List<PricePoint> newestFirstPricePoints, int maximumAgeDays,
+                                                  LocalDate today) {
         if (newestFirstPricePoints.isEmpty()) {
             return false;
         }
         PricePoint newestPricePoint = newestFirstPricePoints.getFirst();
+        LocalDate oldestAllowedDate = newestPricePoint.isKnownPromotion() ? today : today.minusDays(maximumAgeDays);
         return newestPricePoint.isPriced() && !newestPricePoint.date().isBefore(oldestAllowedDate);
     }
 
