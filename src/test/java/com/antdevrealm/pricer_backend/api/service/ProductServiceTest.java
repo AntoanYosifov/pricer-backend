@@ -146,6 +146,18 @@ class ProductServiceTest {
     }
 
     @Test
+    void yesterdaysPromotionIsShownWithoutAJudgment() {
+        UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
+        observeDays(butter, 1, 20, "1.70");
+        jdbc.update("UPDATE price_observation SET price = 1.00, on_promotion = true WHERE observed_on = ?",
+                TODAY.minusDays(1));
+
+        assertThat(onlyStore()).extracting(StorePriceDto::price, StorePriceDto::observedOn, StorePriceDto::badge)
+                .containsExactly(new BigDecimal("1.00"), TODAY.minusDays(1),
+                        new BadgeDto(BadgeType.NO_CURRENT_PRICE, null, null));
+    }
+
+    @Test
     void theWindowHoldsNinetyDaysAndNoFutureOnes() {
         UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
         observe(butter, sparDefaultOutlet, -1, "9.99");

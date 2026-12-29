@@ -96,17 +96,12 @@ class BadgeEvaluatorContractTest {
     }
 
     @Test
-    void aStaleCurrentPromotionEntryBuildsItsRunBackwardsFromItsOwnDate() {
+    void aPromotionSeenBeforeTodayIsNoCurrentPrice() {
         List<PricePoint> points = new ArrayList<>(repeated(14, 5, "1.00"));
         points.add(promo(4, "0.50", "1.00"));
         points.add(promo(3, "0.50", "1.00"));
 
-        BadgeResult result = evaluate(points);
-
-        assertThat(result.pricedOn()).isEqualTo(daysAgo(3));
-        assertThat(result.regularDaysObserved()).isEqualTo(14);
-        assertThat(result.usualPrice()).isEqualByComparingTo("1.00");
-        assertThat(result.badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
+        assertThat(evaluate(points)).isEqualTo(BadgeResult.noCurrentPrice());
     }
 
     // ---- lowest seen ---------------------------------------------------------------------------------
@@ -317,7 +312,8 @@ class BadgeEvaluatorContractTest {
                 .sorted(Comparator.comparing(PricePoint::date))
                 .toList();
         if (window.isEmpty() || window.getLast().price() == null
-                || ChronoUnit.DAYS.between(window.getLast().date(), TODAY) > thresholds.maximumAgeDays()) {
+                || ChronoUnit.DAYS.between(window.getLast().date(), TODAY) > thresholds.maximumAgeDays()
+                || isFlagged(window.getLast()) && !window.getLast().date().equals(TODAY)) {
             return new Expected(BadgeType.NO_CURRENT_PRICE, null, null, null, null, 0, null, null, null);
         }
         PricePoint current = window.getLast();

@@ -92,6 +92,29 @@ class BadgeEvaluatorTest {
     }
 
     @Test
+    void aPromotionIsJudgedOnlyOnTheDayItWasSeen() {
+        List<PricePoint> today = concat(repeated(20, 1, "2.00"), flagged(0, "1.00", true));
+        List<PricePoint> yesterday = concat(repeated(20, 2, "2.00"), flagged(1, "1.00", true));
+
+        assertThat(evaluate(today).badgeType()).isEqualTo(BadgeType.LOWEST_SEEN);
+        assertThat(evaluate(yesterday)).isEqualTo(BadgeResult.noCurrentPrice());
+    }
+
+    @Test
+    void aPromotionFromYesterdayIsNotEvenLearnedFromAsTheCurrentPrice() {
+        assertThat(evaluate(List.of(flagged(1, "1.00", true)))).isEqualTo(BadgeResult.noCurrentPrice());
+        assertThat(evaluate(List.of(flagged(0, "1.00", true))).badgeType()).isEqualTo(BadgeType.STILL_LEARNING);
+    }
+
+    @Test
+    void aPriceWithoutAKnownPromotionIsJudgedForThreeDays() {
+        for (Boolean onPromotion : new Boolean[]{false, null}) {
+            assertThat(evaluate(concat(repeated(20, 4, "2.00"), flagged(3, "1.00", onPromotion))).badgeType())
+                    .as("on promotion: %s", onPromotion).isEqualTo(BadgeType.LOWEST_SEEN);
+        }
+    }
+
+    @Test
     void theMaximumAgeLimitsOnlyTheCurrentPriceNotTheHistory() {
         BadgeResult badgeResult = evaluate(concat(repeated(20, 30, "2.00"), priced(0, "1.00")));
 
