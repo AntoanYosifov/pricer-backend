@@ -105,7 +105,7 @@ Each start replaces the invented history with one that ends today. The app answe
 curl "http://localhost:8081/api/products?search=milch&page=0&size=20"
 ```
 
-It returns one page of products, each with its latest price per store and the badge for that price. A price older than three days is still shown with its date, but gets no judgment.
+It returns one page of products, each with its latest price per store and the badge for that price. A price older than three days is still shown with its date, but gets no judgment. A promotion price is judged only on the day it was seen, because the promotion may have ended since.
 
 | Parameter | Default | Meaning |
 |---|---|---|
