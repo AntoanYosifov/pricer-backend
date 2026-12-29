@@ -19,7 +19,7 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 | Alerts when a daily run fails or never starts | Running since 19 December 2026 |
 | National price trend from Statistik Austria | Planned |
 | Price badge from the tracked history | Done |
-| REST API | Product list and product details with price history |
+| REST API | Product list with search and pages, product details with price history |
 | Price per kilo, litre or piece | Planned |
 | Frontend | Planned |
 | BILLA as the second retailer | Planned |
@@ -102,10 +102,19 @@ Each start replaces the invented history with one that ends today. The app answe
 ### Try the API
 
 ```bash
-curl http://localhost:8081/api/products
+curl "http://localhost:8081/api/products?search=milch&page=0&size=20"
 ```
 
-It returns every product with its latest price per store and the badge for that price. A price older than three days is still shown with its date, but gets no judgment.
+It returns one page of products, each with its latest price per store and the badge for that price. A price older than three days is still shown with its date, but gets no judgment.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `search` | none | Words that must all appear in the name, slug or category, in any order. Upper and lower case are the same, and so are `ä` and `ae` |
+| `category` | none | The exact slug of one category |
+| `page` | `0` | Page number, starting at 0 |
+| `size` | `20` | Products per page, at most 100 |
+
+`totalProducts` and `totalPages` count everything that matches. An impossible page or size answers `400`.
 
 ```bash
 curl http://localhost:8081/api/products/butter

@@ -4,6 +4,7 @@ import com.antdevrealm.pricer_backend.api.dto.BadgeDto;
 import com.antdevrealm.pricer_backend.api.dto.DailyPriceDto;
 import com.antdevrealm.pricer_backend.api.dto.ProductDetailsDto;
 import com.antdevrealm.pricer_backend.api.dto.ProductDto;
+import com.antdevrealm.pricer_backend.api.dto.ProductPageDto;
 import com.antdevrealm.pricer_backend.api.dto.StoreDetailsDto;
 import com.antdevrealm.pricer_backend.api.dto.StorePriceDto;
 import com.antdevrealm.pricer_backend.badge.BadgeEvaluator;
@@ -14,14 +15,19 @@ import com.antdevrealm.pricer_backend.catalog.dto.ProductListingDto;
 import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
 import com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto;
 import com.antdevrealm.pricer_backend.price.repository.PriceObservationRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,13 +51,23 @@ public class ProductService {
         this.clock = clock;
     }
 
-    public List<ProductDto> findAll() {
-        Clock requestClock = readClockOnce();
-        LocalDate today = LocalDate.now(requestClock);
-        Map<UUID, List<ObservedPriceDto>> observedPriceDtosByListing =
-                byListing(priceObservationRepo.findAtDefaultOutlets(firstDayOfWindow(today), today));
+    /** A blank search or category means no filter. A page past the end is empty, with the right totals. */
+    public ProductPageDto findPage(String search, String category, int page, int size) {
+        // JPA counts the skipped products in an int. This cap is still far past the last page.
+        Pageable pageable = PageRequest.of(Math.min(page, Integer.MAX_VALUE / size), size);
+        Page<String> slugs = productRepo.findSlugs(toPatterns(search), category.strip(), pageable);
+        return new ProductPageDto(findProducts(slugs.getContent()), page, size, slugs.getTotalElements(),
+                slugs.getTotalPages());
+    }
 
-        return productRepo.findAllListings().stream()
+    private List<ProductDto> findProducts(List<String> slugs) {
+        if (slugs.isEmpty()) {
+            return List.of();
+        }
+        Clock requestClock = readClockOnce();
+        Map<UUID, List<ObservedPriceDto>> observedPriceDtosByListing = findObservedPrices(slugs, requestClock);
+
+        return productRepo.findListings(slugs).stream()
                 .collect(Collectors.groupingBy(ProductListingDto::slug, LinkedHashMap::new, Collectors.toList()))
                 .values().stream()
                 .map(productListingDtos -> toProductDto(productListingDtos, observedPriceDtosByListing, requestClock))
@@ -60,14 +76,12 @@ public class ProductService {
 
     /** Empty if there is no such product. The history covers the badge's window, so it shows what the badge judged. */
     public Optional<ProductDetailsDto> findBySlug(String slug) {
-        List<ProductListingDto> productListingDtos = productRepo.findListingsBySlug(slug);
+        List<ProductListingDto> productListingDtos = productRepo.findListings(List.of(slug));
         if (productListingDtos.isEmpty()) {
             return Optional.empty();
         }
         Clock requestClock = readClockOnce();
-        LocalDate today = LocalDate.now(requestClock);
-        Map<UUID, List<ObservedPriceDto>> observedPriceDtosByListing = byListing(
-                priceObservationRepo.findAtDefaultOutletsByProduct(slug, firstDayOfWindow(today), today));
+        Map<UUID, List<ObservedPriceDto>> observedPriceDtosByListing = findObservedPrices(List.of(slug), requestClock);
 
         ProductListingDto firstProductListingDto = productListingDtos.getFirst();
         List<StoreDetailsDto> storeDetailsDtos = productListingDtos.stream()
@@ -84,12 +98,22 @@ public class ProductService {
         return Clock.fixed(clock.instant(), clock.getZone());
     }
 
-    private LocalDate firstDayOfWindow(LocalDate today) {
-        return today.minusDays(badgeThresholds.windowDays() - 1L);
+    private Map<UUID, List<ObservedPriceDto>> findObservedPrices(List<String> slugs, Clock requestClock) {
+        LocalDate today = LocalDate.now(requestClock);
+        LocalDate firstDay = today.minusDays(badgeThresholds.windowDays() - 1L);
+        return priceObservationRepo.findAtDefaultOutlets(slugs, firstDay, today).stream()
+                .collect(Collectors.groupingBy(ObservedPriceDto::retailerProductId));
     }
 
-    private static Map<UUID, List<ObservedPriceDto>> byListing(List<ObservedPriceDto> observedPriceDtos) {
-        return observedPriceDtos.stream().collect(Collectors.groupingBy(ObservedPriceDto::retailerProductId));
+    /** One per word, each matching any part of a text. The characters that LIKE treats as wildcards become ordinary ones. */
+    private static String[] toPatterns(String search) {
+        String plainSearch = search.toLowerCase(Locale.ROOT)
+                .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+                .replaceAll("[\\\\%_]", "\\\\$0");
+        return Arrays.stream(plainSearch.split("(?U)\\s+"))
+                .filter(word -> !word.isEmpty())
+                .map(word -> "%" + word + "%")
+                .toArray(String[]::new);
     }
 
     private ProductDto toProductDto(List<ProductListingDto> productListingDtos,

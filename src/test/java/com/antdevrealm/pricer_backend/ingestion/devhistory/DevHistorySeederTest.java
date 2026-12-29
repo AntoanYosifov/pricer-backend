@@ -131,11 +131,11 @@ class DevHistorySeederTest {
     @Test
     void theEndpointShowsEveryBadgeType() throws Exception {
         String body = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build()
-                .perform(get("/api/products"))
+                .perform(get("/api/products?size=100"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        List<String> badgeTypes = JsonPath.read(body, "$[*].stores[*].badge.type");
+        List<String> badgeTypes = JsonPath.read(body, "$.products[*].stores[*].badge.type");
 
         assertThat(badgeTypes).contains(Arrays.stream(BadgeType.values()).map(Enum::name).toArray(String[]::new));
     }

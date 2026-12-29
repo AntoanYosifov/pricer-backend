@@ -26,13 +26,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-/** Written from the acceptance criteria of issues #53 and #55. Extends ProductServiceTest, does not repeat it. */
+/** Written from the acceptance criteria of issues #53, #55 and #56. Extends ProductServiceTest, does not repeat it. */
 @IntegrationTest
 @Transactional
 class ProductServiceContractTest {
@@ -389,6 +390,65 @@ class ProductServiceContractTest {
         assertThat(rowsReadBy(() -> details(AGREED))).isEqualTo(3);
     }
 
+    @Test
+    void onlyThePricesOfTheProductsOnALaterFilteredPageAreRead() {
+        observeDays(listing(product("a-milk", "Milk"), spar, "a"), 0, 30, "1.00");
+        observeDays(listing(product("b-milk", "Milk"), spar, "b"), 0, 7, "1.00");
+        observeDays(listing(product("c-milk", "Milk"), spar, "c"), 0, 40, "1.00");
+        observeDays(listing(product("b-bread", "Bread"), spar, "bread"), 0, 50, "1.00");
+
+        assertThat(priceRowsReadBy(() -> service(AGREED).findPage("milk", "dairy", 1, 1))).isEqualTo(7);
+        assertThat(priceRowsReadBy(() -> service(AGREED).findPage("milk", "dairy", 3, 1))).isZero();
+        assertThat(priceRowsReadBy(() -> service(AGREED).findPage("kaviar", "", 0, 20))).isZero();
+    }
+
+    @Test
+    void theSearchIgnoresTheCaseOfGermanLettersWhicheverSideIsUpper() {
+        product("a", "ÄPFEL AUS ÖSTERREICH ÜBER ALLES");
+        product("b", "GROẞE EIER");
+        product("c", "Süßrahmbutter");
+
+        assertThat(searchSlugs("äpfel")).containsExactly("a");
+        assertThat(searchSlugs("österreich")).containsExactly("a");
+        assertThat(searchSlugs("über")).containsExactly("a");
+        assertThat(searchSlugs("große")).containsExactly("b");
+        assertThat(searchSlugs("SÜßRAHM")).containsExactly("c");
+        assertThat(searchSlugs("SÜẞRAHM")).containsExactly("c");
+    }
+
+    @Test
+    void theSearchIgnoresCaseWhateverTheDefaultLocaleOfTheMachineIs() {
+        product("milch", "MILCH");
+        product("oil", "Olive Oil");
+        Locale before = Locale.getDefault();
+        // Turkish lower-cases I to a dotless i, the classic way a case-blind search stops matching.
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            assertThat(searchSlugs("MILCH")).containsExactly("milch");
+            assertThat(searchSlugs("milch")).containsExactly("milch");
+            assertThat(searchSlugs("OIL")).containsExactly("oil");
+        } finally {
+            Locale.setDefault(before);
+        }
+    }
+
+    private List<String> searchSlugs(String search) {
+        return service(AGREED).findPage(search, "", 0, 20).products().stream().map(ProductDto::slug).toList();
+    }
+
+    private long priceRowsReadBy(Runnable call) {
+        Statistics statistics = enabledStatistics();
+        try {
+            call.run();
+            return Arrays.stream(statistics.getQueries())
+                    .filter(query -> query.contains("PriceObservationEntity"))
+                    .mapToLong(query -> statistics.getQueryStatistics(query).getExecutionRowCount())
+                    .sum();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
     private ProductService service(BadgeProperties badgeProperties) {
         return new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK);
     }
@@ -452,7 +512,7 @@ class ProductServiceContractTest {
     }
 
     private List<ProductDto> findAll(BadgeProperties badgeProperties) {
-        return new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK).findAll();
+        return new ProductService(productRepo, priceObservationRepo, badgeProperties, CLOCK).findPage("", "", 0, 100).products();
     }
 
     private StorePriceDto onlyStore(BadgeProperties badgeProperties) {
