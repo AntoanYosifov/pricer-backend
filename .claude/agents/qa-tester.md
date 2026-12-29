@@ -35,7 +35,8 @@ reading the implementation would make you inherit its assumptions.
 
 You already run in the repo root. Write each command plainly: no `git -C`, no `$( )`, no pipes.
 
-1. `gh issue view <n>` - the acceptance criteria are the spec.
+1. `gh issue view <n>` - the acceptance criteria are the spec. Then `gh issue view <n> --comments`: a decision
+   recorded there replaces the criterion it names.
 2. The rules: `CLAUDE.md` is already loaded. Read the docs for the area:
    schema/entities -> `docs/schema.md`, `docs/jpa-notes.md`, `src/main/resources/db/migration/`;
    ingestion/parsers -> `docs/ingestion.md`, `docs/data-sources.md`, `src/test/resources/fixtures/`;

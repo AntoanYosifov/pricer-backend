@@ -1,11 +1,14 @@
 ---
 name: session-sync
-description: Use at the start of a session or after /clear, or when the user asks whether you're up to date. Reads the project's status docs and repo state and reports where work stands and what comes next.
+description: Use at the start of a session or after /clear when there is no concrete task yet, or when the user asks whether you're up to date. Reads the project's status docs and repo state and reports where work stands and what comes next.
 ---
 
 # Session sync
 
 Goal: before any work, the user and Claude agree on where things stand. It's a read-only report and changes nothing.
+
+A session that starts with a task skips this: check the branch and uncommitted work, then start. An explicit question about
+where things stand always gets the full report.
 
 ## Steps
 
@@ -22,6 +25,4 @@ Goal: before any work, the user and Claude agree on where things stand. It's a r
 - **Next:** the next unit as the docs define it, plus what follows.
 - **Waiting on the user:** manual steps outside the code (GitHub UI settings and the like).
 - **Mismatches:** docs vs repo, if any.
-- End with **one** concrete question or proposal for how to start, and flag any design decision the next unit needs before code is written.
-
-Don't start implementing. The user decides what happens next.
+- End with **one** concrete proposal for what to do next. The user picks the task; how to build it is Claude's.
