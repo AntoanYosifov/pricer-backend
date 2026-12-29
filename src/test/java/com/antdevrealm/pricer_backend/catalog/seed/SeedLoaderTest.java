@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +52,20 @@ class SeedLoaderTest {
         return SEED_TABLES.stream()
                 .flatMap(t -> jdbc.queryForList("SELECT id::text AS id, xmin::text AS v FROM " + t).stream())
                 .collect(Collectors.toMap(r -> (String) r.get("id"), r -> (String) r.get("v")));
+    }
+
+    private List<String> removedProducts() {
+        return jdbc.queryForList("SELECT slug FROM product WHERE removed_from_seed_at IS NOT NULL ORDER BY slug",
+                String.class);
+    }
+
+    private List<String> removedListings() {
+        return jdbc.queryForList("SELECT external_id FROM retailer_product WHERE removed_from_seed_at IS NOT NULL "
+                + "ORDER BY external_id", String.class);
+    }
+
+    private List<Map<String, Object>> priceRows() {
+        return jdbc.queryForList("SELECT xmin::text AS version, * FROM price_observation ORDER BY id");
     }
 
     private int count(String table) {
@@ -124,17 +139,58 @@ class SeedLoaderTest {
     }
 
     @Test
-    void productRemovedFromTheYamlIsKeptAndLogged(CapturedOutput output) {
+    void productRemovedFromTheYamlIsKeptMarkedAndLogged(CapturedOutput output) {
         load("initial.yaml");
+        Set<String> before = rowVersions().keySet();
+
+        load("removed.yaml");
+
+        assertThat(rowVersions().keySet()).isEqualTo(before);
+        assertThat(removedProducts()).containsExactly("bananen");
+        assertThat(removedListings()).containsExactly("6942526");
+        assertThat(output.getOut())
+                .contains("WARN")
+                .contains("Product 'bananen' is in the database but not in")
+                .contains("Retailer product (spar, 6942526) is in the database but not in the seed");
+    }
+
+    @Test
+    void aMarkKeepsItsFirstTimeAndAnUnchangedFileWritesNothing() {
+        load("initial.yaml");
+        load("removed.yaml");
         Map<String, String> before = rowVersions();
 
         load("removed.yaml");
 
         assertThat(rowVersions()).isEqualTo(before);
-        assertThat(output.getOut())
-                .contains("WARN")
-                .contains("Product 'bananen' is in the database but not in")
-                .contains("Retailer product (spar, 6942526) is in the database but not in the seed");
+    }
+
+    @Test
+    void aProductBackInTheYamlLosesItsMarkAndKeepsItsPrices() {
+        load("initial.yaml");
+        jdbc.update("""
+                INSERT INTO price_observation (retailer_product_id, outlet_id, observed_on, fetched_at, status, price)
+                SELECT rp.id, o.id, DATE '2026-12-25', now(), 'OK', 1.79
+                FROM retailer_product rp JOIN outlet o ON o.retailer_id = rp.retailer_id AND o.is_default""");
+        List<Map<String, Object>> prices = priceRows();
+
+        load("removed.yaml");
+        assertThat(priceRows()).hasSize(2).isEqualTo(prices);
+
+        load("initial.yaml");
+        assertThat(priceRows()).isEqualTo(prices);
+        assertThat(removedProducts()).isEmpty();
+        assertThat(removedListings()).isEmpty();
+    }
+
+    @Test
+    void aFileThatFailsMarksNothing() {
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+
+        assertThatThrownBy(() -> load("products-removed-then-fails.yaml")).isInstanceOf(InvalidSeedException.class);
+
+        assertThat(rowVersions()).isEqualTo(before);
     }
 
     @Test
@@ -366,7 +422,7 @@ class SeedLoaderTest {
     }
 
     @Test
-    void aRetailerProductDroppedFromAKeptProductIsKeptAndLogged(CapturedOutput output) {
+    void aRetailerProductDroppedFromAKeptProductIsKeptMarkedAndLogged(CapturedOutput output) {
         load("initial.yaml");
 
         load("listing-moved-to-other-retailer.yaml");
@@ -380,19 +436,23 @@ class SeedLoaderTest {
                 SELECT p.slug FROM retailer_product rp JOIN retailer r ON r.id = rp.retailer_id
                 JOIN product p ON p.id = rp.product_id
                 WHERE r.code = 'billa' AND rp.external_id = 'B-1'""", String.class)).isEqualTo("butter");
+        assertThat(removedListings()).containsExactly("2020001016297");
+        assertThat(removedProducts()).isEmpty();
         assertThat(output.getOut())
                 .contains("Retailer product (spar, 2020001016297) is in the database but not in the seed")
                 .doesNotContain("Product 'butter' is in the database but not in");
     }
 
     @Test
-    void aRetailerRemovedFromTheYamlKeepsItsRowsAndEveryRemovedEntryIsLogged(CapturedOutput output) {
+    void aRetailerRemovedFromTheYamlKeepsItsRowsAndEveryRemovedEntryIsMarkedAndLogged(CapturedOutput output) {
         load("initial.yaml");
-        Map<String, String> before = rowVersions();
+        Set<String> before = rowVersions().keySet();
 
         load("other-retailer-only.yaml");
 
-        assertThat(rowVersions()).as("every pre-existing row untouched").containsAllEntriesOf(before);
+        assertThat(rowVersions().keySet()).as("every pre-existing row kept").containsAll(before);
+        assertThat(removedProducts()).containsExactly("bananen", "butter");
+        assertThat(removedListings()).containsExactly("2020001016297", "6942526");
         assertThat(jdbc.queryForList("SELECT code FROM retailer ORDER BY code", String.class))
                 .containsExactly("billa", "spar");
         assertThat(output.getOut())
