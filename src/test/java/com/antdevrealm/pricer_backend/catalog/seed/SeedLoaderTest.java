@@ -1,6 +1,11 @@
 package com.antdevrealm.pricer_backend.catalog.seed;
 
 import com.antdevrealm.pricer_backend.IntegrationTest;
+import com.antdevrealm.pricer_backend.catalog.repository.CategoryRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
+import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,7 +15,13 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +47,24 @@ class SeedLoaderTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    TransactionTemplate transaction;
+
+    @Autowired
+    RetailerRepository retailerRepo;
+
+    @Autowired
+    OutletRepository outletRepo;
+
+    @Autowired
+    CategoryRepository categoryRepo;
+
+    @Autowired
+    ProductRepository productRepo;
+
+    @Autowired
+    RetailerProductRepository retailerProductRepo;
+
     @BeforeEach
     @AfterEach
     void truncate() {
@@ -44,6 +73,14 @@ class SeedLoaderTest {
 
     private void load(String name) {
         loader.load(new ClassPathResource("seed-loader/" + name));
+    }
+
+    private void loadAt(String name, Instant now) {
+        SeedLoader loaderAtFixedTime = new SeedLoader(retailerRepo, outletRepo, categoryRepo, productRepo,
+                retailerProductRepo, Clock.fixed(now, ZoneId.of("Europe/Vienna")));
+        // Not a bean, so @Transactional does nothing here.
+        transaction.executeWithoutResult(status ->
+                loaderAtFixedTime.load(new ClassPathResource("seed-loader/" + name)));
     }
 
     // xmin is the id of the transaction that last wrote the row; any UPDATE changes it, even one
@@ -156,13 +193,18 @@ class SeedLoaderTest {
 
     @Test
     void aMarkKeepsItsFirstTimeAndAnUnchangedFileWritesNothing() {
+        Instant firstMissing = Instant.parse("2026-12-25T06:00:00Z");
         load("initial.yaml");
-        load("removed.yaml");
+        loadAt("removed.yaml", firstMissing);
         Map<String, String> before = rowVersions();
 
-        load("removed.yaml");
+        loadAt("removed.yaml", firstMissing.plus(Duration.ofDays(1)));
 
         assertThat(rowVersions()).isEqualTo(before);
+        assertThat(jdbc.queryForList("""
+                SELECT removed_from_seed_at FROM product WHERE slug = 'bananen'
+                UNION ALL SELECT removed_from_seed_at FROM retailer_product WHERE external_id = '6942526'""",
+                Timestamp.class)).extracting(Timestamp::toInstant).containsExactly(firstMissing, firstMissing);
     }
 
     @Test

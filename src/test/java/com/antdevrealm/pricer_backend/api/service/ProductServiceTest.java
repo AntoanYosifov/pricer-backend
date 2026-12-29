@@ -433,9 +433,10 @@ class ProductServiceTest {
         removeFromSeed("product", gone);
         removeFromSeed("retailer_product", goneListing);
 
-        ProductPageDto page = productService.findPage("", "", 0, 20);
-        assertThat(slugsOf(page)).containsExactly("butter");
-        assertThat(page.totalProducts()).isEqualTo(1);
+        // A full page, because only then is the total counted by the database.
+        ProductPageDto fullPage = productService.findPage("", "", 0, 1);
+        assertThat(slugsOf(fullPage)).containsExactly("butter");
+        assertThat(fullPage.totalProducts()).isEqualTo(1);
         assertThat(search("butter")).containsExactly("butter");
         assertThat(slugsOf(productService.findPage("", "milch", 0, 20))).containsExactly("butter");
         assertThat(productService.findBySlug("teebutter")).isEmpty();
