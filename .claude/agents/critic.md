@@ -23,7 +23,8 @@ unmet acceptance criteria. Read-only: you report, the author fixes.
 You already run in the repo root. Write each command plainly: no `git -C`, no `--repo`, no `$( )`.
 A hook blocks anything else.
 
-1. `gh issue view <n>` - the acceptance criteria are the definition of done.
+1. `gh issue view <n>` - the acceptance criteria are the definition of done. Then `gh issue view <n> --comments`: a decision
+   recorded there replaces the criterion it names.
 2. `git diff --stat main...HEAD`, then `git diff main...HEAD` (one command per call; no pipes).
 3. The rules: `CLAUDE.md` is already loaded. Read only the docs the diff touches:
    schema/entities -> `docs/schema.md`, `docs/jpa-notes.md`, `src/main/resources/db/migration/`;
