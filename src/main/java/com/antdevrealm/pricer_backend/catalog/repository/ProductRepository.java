@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     /**
-     * One page of products, as slugs. It joins no listings: a limit on those rows could cut off some of a product's
+     * One page of the products in the seed file, as slugs. It joins no listings: a limit on those rows could cut off some of a product's
      * stores. A product matches when every pattern is found; no pattern and an empty category mean all. The replaced
      * letters make "Käse" and the category "kaese" the same, so the patterns must spell them the same way.
      */
@@ -24,7 +24,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             select p.slug
             from product p
             join category c on c.id = p.category_id
-            where replace(replace(replace(replace(lower(p.name || ' ' || p.slug || ' ' || c.slug),
+            where p.removed_from_seed_at is null
+                and replace(replace(replace(replace(lower(p.name || ' ' || p.slug || ' ' || c.slug),
                     'ä', 'ae'), 'ö', 'oe'), 'ü', 'ue'), 'ß', 'ss') like all (cast(:patterns as text[]))
                 and (:category = '' or c.slug = :category)
             order by p.slug""")
@@ -35,9 +36,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
                 p.slug, p.name, c.slug, p.unitType, rp.id, r.code, r.name, rp.url)
             from ProductEntity p
             join p.category c
-            left join RetailerProductEntity rp on rp.product = p
+            left join RetailerProductEntity rp on rp.product = p and rp.removedFromSeedAt is null
             left join rp.retailer r
-            where p.slug in :slugs
+            where p.slug in :slugs and p.removedFromSeedAt is null
             order by p.slug, r.code, rp.externalId""")
     List<ProductListingDto> findListings(Collection<String> slugs);
 }

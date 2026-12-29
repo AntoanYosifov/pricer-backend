@@ -43,6 +43,9 @@ public class ProductEntity {
     @Column
     private String ean;
 
+    @Column(name = "removed_from_seed_at")
+    private Instant removedFromSeedAt;
+
     @Generated
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
@@ -91,6 +94,21 @@ public class ProductEntity {
 
     public void setEan(String ean) {
         this.ean = ean;
+    }
+
+    public Instant getRemovedFromSeedAt() {
+        return removedFromSeedAt;
+    }
+
+    /** Hides it from the API. A second call keeps the first time. */
+    public void markRemovedFromSeed(Instant removedAt) {
+        if (removedFromSeedAt == null) {
+            removedFromSeedAt = Objects.requireNonNull(removedAt, "removedAt");
+        }
+    }
+
+    public void markInSeed() {
+        removedFromSeedAt = null;
     }
 
     public Instant getCreatedAt() {

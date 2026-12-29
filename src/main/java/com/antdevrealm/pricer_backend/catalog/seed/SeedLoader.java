@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -41,15 +44,17 @@ class SeedLoader {
     private final CategoryRepository categoryRepo;
     private final ProductRepository productRepo;
     private final RetailerProductRepository retailerProductRepo;
+    private final Clock clock;
 
     SeedLoader(RetailerRepository retailerRepo, OutletRepository outletRepo,
                CategoryRepository categoryRepo, ProductRepository productRepo,
-               RetailerProductRepository retailerProductRepo) {
+               RetailerProductRepository retailerProductRepo, Clock clock) {
         this.retailerRepo = retailerRepo;
         this.outletRepo = outletRepo;
         this.categoryRepo = categoryRepo;
         this.productRepo = productRepo;
         this.retailerProductRepo = retailerProductRepo;
+        this.clock = clock;
     }
 
     private record OutletKey(UUID retailerId, String externalCode) {
@@ -69,9 +74,10 @@ class SeedLoader {
         }
         seedFileValidator.validate(seedFile, source);
 
+        Instant loadedAt = clock.instant();
         Map<String, RetailerEntity> retailerEntitiesByCode = upsertRetailers(seedFile.retailers(), source);
-        Map<String, ProductEntity> productEntitiesBySlug = upsertProducts(seedFile.products(), source);
-        upsertRetailerProducts(seedFile.products(), retailerEntitiesByCode, productEntitiesBySlug, source);
+        Map<String, ProductEntity> productEntitiesBySlug = upsertProducts(seedFile.products(), source, loadedAt);
+        upsertRetailerProducts(seedFile.products(), retailerEntitiesByCode, productEntitiesBySlug, source, loadedAt);
 
         log.info("Seed loaded from {}: {} retailers, {} products", source, seedFile.retailers().size(),
                 seedFile.products().size());
@@ -121,7 +127,8 @@ class SeedLoader {
         return retailerEntitiesByCode;
     }
 
-    private Map<String, ProductEntity> upsertProducts(List<SeedFile.Product> seedFileProducts, String source) {
+    private Map<String, ProductEntity> upsertProducts(List<SeedFile.Product> seedFileProducts, String source,
+                                                      Instant loadedAt) {
         Map<String, CategoryEntity> categoryEntitiesBySlug = index(categoryRepo.findAll(), CategoryEntity::getSlug);
         Map<String, ProductEntity> productEntitiesBySlug = index(productRepo.findAll(), ProductEntity::getSlug);
         Set<String> inYaml = new HashSet<>();
@@ -144,11 +151,15 @@ class SeedLoader {
                 }
                 productEntity.setName(seedFileProduct.name());
                 productEntity.setCategory(categoryEntity);
+                productEntity.markInSeed();
             }
         }
 
-        productEntitiesBySlug.keySet().stream().filter(slug -> !inYaml.contains(slug)).sorted().forEach(slug ->
-                log.warn("Product '{}' is in the database but not in {}; left unchanged", slug, source));
+        productEntitiesBySlug.keySet().stream().filter(slug -> !inYaml.contains(slug)).sorted().forEach(slug -> {
+            productEntitiesBySlug.get(slug).markRemovedFromSeed(loadedAt);
+            log.warn("Product '{}' is in the database but not in {}; hidden from the API, its prices are kept",
+                    slug, source);
+        });
         return productEntitiesBySlug;
     }
 
@@ -160,7 +171,8 @@ class SeedLoader {
 
     private void upsertRetailerProducts(List<SeedFile.Product> seedFileProducts,
                                         Map<String, RetailerEntity> retailerEntitiesByCode,
-                                        Map<String, ProductEntity> productEntitiesBySlug, String source) {
+                                        Map<String, ProductEntity> productEntitiesBySlug, String source,
+                                        Instant loadedAt) {
         Map<ListingKey, RetailerProductEntity> existingRetailerProductEntitiesByKey = index(
                 retailerProductRepo.findAll(), rp -> new ListingKey(rp.getRetailer().getId(), rp.getExternalId()));
         Set<ListingKey> seedFileListingKeys = new HashSet<>();
@@ -188,16 +200,22 @@ class SeedLoader {
                     }
                     retailerProductEntity.setUrl(seedFileListing.url());
                     retailerProductEntity.setProduct(productEntity);
+                    retailerProductEntity.markInSeed();
                 }
             }
         }
 
         existingRetailerProductEntitiesByKey.entrySet().stream()
                 .filter(e -> !seedFileListingKeys.contains(e.getKey()))
-                .map(e -> "(" + e.getValue().getRetailer().getCode() + ", " + e.getKey().externalId() + ")")
-                .sorted()
-                .forEach(id -> log.warn("Retailer product {} is in the database but not in the seed; left unchanged",
-                        id));
+                .map(Map.Entry::getValue)
+                .sorted(Comparator.comparing((RetailerProductEntity retailerProductEntity) ->
+                        retailerProductEntity.getRetailer().getCode()).thenComparing(RetailerProductEntity::getExternalId))
+                .forEach(retailerProductEntity -> {
+                    retailerProductEntity.markRemovedFromSeed(loadedAt);
+                    log.warn("Retailer product ({}, {}) is in the database but not in the seed; hidden from the API, "
+                                    + "its prices are kept", retailerProductEntity.getRetailer().getCode(),
+                            retailerProductEntity.getExternalId());
+                });
     }
 
     private static <K, V> Map<K, V> index(List<V> rows, Function<V, K> key) {
