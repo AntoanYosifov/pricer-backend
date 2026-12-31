@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 class SeedFileValidator {
 
     private static final Pattern SLUG = Pattern.compile("[a-z0-9-]+");
+    private static final Pattern PRICE_INDEX_CODE = Pattern.compile("[0-9]{2,5}");
     // Rejected, never trimmed: external_id is stored exactly as written.
     private static final Pattern WHITESPACE = Pattern.compile("\\s", Pattern.UNICODE_CHARACTER_CLASS);
 
@@ -112,6 +113,10 @@ class SeedFileValidator {
             if (require(seedFileProduct.category(), "category", label, errors)
                     && !SLUG.matcher(seedFileProduct.category()).matches()) {
                 errors.add(label + ": category '" + seedFileProduct.category() + "' must be lowercase ASCII [a-z0-9-]");
+            }
+            if (seedFileProduct.priceIndexCode() != null
+                    && !PRICE_INDEX_CODE.matcher(seedFileProduct.priceIndexCode()).matches()) {
+                errors.add(label + ": price_index_code '" + seedFileProduct.priceIndexCode() + "' must be 2 to 5 digits");
             }
             validateListings(seedFileProduct.retailers(), label, retailerCodes, listingOwners, errors);
         }

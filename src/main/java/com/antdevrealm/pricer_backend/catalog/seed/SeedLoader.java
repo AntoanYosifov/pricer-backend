@@ -153,6 +153,7 @@ class SeedLoader {
                 productEntity.setCategory(categoryEntity);
                 productEntity.markInSeed();
             }
+            productEntity.setPriceIndexCode(seedFileProduct.priceIndexCode());
         }
 
         productEntitiesBySlug.keySet().stream().filter(slug -> !inYaml.contains(slug)).sorted().forEach(slug -> {

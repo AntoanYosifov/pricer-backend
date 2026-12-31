@@ -8,11 +8,14 @@ retailers:
         is_default: true
         # salesChannel NATIONAL — a pseudo-store, not a physical branch
 
+# price_index_code: the COICOP 2018 food group of Statistik Austria's price index, digits only and always quoted.
+# Its definitions decide, not the shelf: mixed minced meat is a preparation (01125), sour cream belongs to yoghurt (01146).
 products:
   - slug: butter
     name: Butter
     unit_type: WEIGHT
     category: butter
+    price_index_code: "01152"
     retailers:
       spar:
         external_id: "2020001016297"
@@ -23,6 +26,7 @@ products:
     name: Vollmilch 3,5%
     unit_type: VOLUME
     category: milch
+    price_index_code: "01141"
     retailers:
       spar:
         external_id: "2020000586531"
@@ -33,6 +37,7 @@ products:
     name: Eier
     unit_type: PIECE
     category: eier
+    price_index_code: "01148"
     retailers:
       spar:
         external_id: "2020002939328"
@@ -43,6 +48,7 @@ products:
     name: Naturjoghurt 3,6%
     unit_type: WEIGHT
     category: joghurt
+    price_index_code: "01146"
     retailers:
       spar:
         external_id: "2020004740526"
@@ -53,6 +59,7 @@ products:
     name: Gouda in Scheiben
     unit_type: WEIGHT
     category: kaese
+    price_index_code: "01145"
     retailers:
       spar:
         external_id: "1407969"
@@ -63,6 +70,7 @@ products:
     name: Toastbrot
     unit_type: WEIGHT
     category: brot
+    price_index_code: "01113"
     retailers:
       spar:
         external_id: "7088087"
@@ -73,6 +81,7 @@ products:
     name: Weizenmehl glatt
     unit_type: WEIGHT
     category: mehl
+    price_index_code: "01112"
     retailers:
       spar:
         external_id: "6483661"
@@ -83,6 +92,7 @@ products:
     name: Kristallzucker
     unit_type: WEIGHT
     category: zucker
+    price_index_code: "01181"
     retailers:
       spar:
         external_id: "2020000710103"
@@ -93,6 +103,7 @@ products:
     name: Spaghetti
     unit_type: WEIGHT
     category: teigwaren
+    price_index_code: "01115"
     retailers:
       spar:
         external_id: "6483722"
@@ -103,6 +114,7 @@ products:
     name: Langkornreis
     unit_type: WEIGHT
     category: reis
+    price_index_code: "01111"
     retailers:
       spar:
         external_id: "6481889"
@@ -113,6 +125,7 @@ products:
     name: Sonnenblumenöl
     unit_type: VOLUME
     category: speiseoel
+    price_index_code: "01151"
     retailers:
       spar:
         external_id: "2020004862983"
@@ -123,6 +136,7 @@ products:
     name: Kaffee gemahlen
     unit_type: WEIGHT
     category: kaffee
+    price_index_code: "01220"
     retailers:
       spar:
         external_id: "6612214"
@@ -133,6 +147,7 @@ products:
     name: Mineralwasser prickelnd
     unit_type: VOLUME
     category: mineralwasser
+    price_index_code: "01250"
     retailers:
       spar:
         external_id: "2020005350939"
@@ -143,6 +158,7 @@ products:
     name: Kartoffeln
     unit_type: WEIGHT
     category: kartoffeln
+    price_index_code: "01175"
     retailers:
       spar:
         external_id: "1829037"
@@ -153,6 +169,7 @@ products:
     name: Bananen
     unit_type: WEIGHT
     category: obst
+    price_index_code: "01161"
     retailers:
       spar:
         external_id: "6942526"
@@ -163,6 +180,7 @@ products:
     name: Haltbare Vollmilch 3,5%
     unit_type: VOLUME
     category: milch
+    price_index_code: "01141"
     retailers:
       spar:
         external_id: "1650259"
@@ -173,6 +191,7 @@ products:
     name: Schlagobers 36%
     unit_type: VOLUME
     category: obers
+    price_index_code: "01143"
     retailers:
       spar:
         external_id: "2020001405602"
@@ -183,6 +202,7 @@ products:
     name: Sauerrahm 15%
     unit_type: WEIGHT
     category: sauerrahm
+    price_index_code: "01146"
     retailers:
       spar:
         external_id: "2020000684961"
@@ -193,6 +213,7 @@ products:
     name: Magertopfen
     unit_type: WEIGHT
     category: topfen
+    price_index_code: "01145"
     retailers:
       spar:
         external_id: "2020003270147"
@@ -203,6 +224,7 @@ products:
     name: Frischkäse natur
     unit_type: WEIGHT
     category: kaese
+    price_index_code: "01145"
     retailers:
       spar:
         external_id: "2020003984167"
@@ -213,6 +235,7 @@ products:
     name: Mozzarella
     unit_type: WEIGHT
     category: kaese
+    price_index_code: "01145"
     retailers:
       spar:
         external_id: "2686653"
@@ -223,6 +246,7 @@ products:
     name: Emmentaler in Scheiben
     unit_type: WEIGHT
     category: kaese
+    price_index_code: "01145"
     retailers:
       spar:
         external_id: "2020006396745"
@@ -233,6 +257,7 @@ products:
     name: Feta
     unit_type: WEIGHT
     category: kaese
+    price_index_code: "01145"
     retailers:
       spar:
         external_id: "2020004718068"
@@ -243,6 +268,7 @@ products:
     name: Faschiertes gemischt
     unit_type: WEIGHT
     category: fleisch
+    price_index_code: "01125"
     retailers:
       spar:
         external_id: "2020002281397"
@@ -253,6 +279,7 @@ products:
     name: Hühnerfilet
     unit_type: WEIGHT
     category: gefluegel
+    price_index_code: "01122"
     retailers:
       spar:
         external_id: "2020004644039"
@@ -263,6 +290,7 @@ products:
     name: Frankfurter
     unit_type: WEIGHT
     category: wurst
+    price_index_code: "01125"
     retailers:
       spar:
         external_id: "2020003136467"
@@ -273,6 +301,7 @@ products:
     name: Toastschinken
     unit_type: WEIGHT
     category: wurst
+    price_index_code: "01123"
     retailers:
       spar:
         external_id: "2020002853624"
@@ -283,6 +312,7 @@ products:
     name: Salami geschnitten
     unit_type: WEIGHT
     category: wurst
+    price_index_code: "01123"
     retailers:
       spar:
         external_id: "2020004858894"
@@ -293,6 +323,7 @@ products:
     name: Fischstäbchen
     unit_type: WEIGHT
     category: fisch
+    price_index_code: "01133"
     retailers:
       spar:
         external_id: "2020001097722"
@@ -303,6 +334,7 @@ products:
     name: Thunfisch in Sonnenblumenöl
     unit_type: WEIGHT
     category: fisch
+    price_index_code: "01133"
     retailers:
       spar:
         external_id: "2020001303878"
@@ -313,6 +345,7 @@ products:
     name: Kaisersemmeln
     unit_type: WEIGHT
     category: brot
+    price_index_code: "01113"
     retailers:
       spar:
         external_id: "2020003156144"
@@ -323,6 +356,7 @@ products:
     name: Weizenmischbrot geschnitten
     unit_type: WEIGHT
     category: brot
+    price_index_code: "01113"
     retailers:
       spar:
         external_id: "2020003624339"
@@ -333,6 +367,7 @@ products:
     name: Penne
     unit_type: WEIGHT
     category: teigwaren
+    price_index_code: "01115"
     retailers:
       spar:
         external_id: "6483753"
@@ -343,6 +378,7 @@ products:
     name: Basmatireis
     unit_type: WEIGHT
     category: reis
+    price_index_code: "01111"
     retailers:
       spar:
         external_id: "7979828"
@@ -353,6 +389,7 @@ products:
     name: Rapsöl
     unit_type: VOLUME
     category: speiseoel
+    price_index_code: "01151"
     retailers:
       spar:
         external_id: "2020000850823"
@@ -363,6 +400,7 @@ products:
     name: Natives Olivenöl extra
     unit_type: VOLUME
     category: speiseoel
+    price_index_code: "01151"
     retailers:
       spar:
         external_id: "5733477"
@@ -373,6 +411,7 @@ products:
     name: Tafelessig
     unit_type: VOLUME
     category: essig
+    price_index_code: "01193"
     retailers:
       spar:
         external_id: "6461317"
@@ -383,6 +422,7 @@ products:
     name: Salz jodiert
     unit_type: WEIGHT
     category: salz
+    price_index_code: "01193"
     retailers:
       spar:
         external_id: "1403022"
@@ -393,6 +433,7 @@ products:
     name: Passierte Tomaten
     unit_type: WEIGHT
     category: konserven
+    price_index_code: "01179"
     retailers:
       spar:
         external_id: "7164071"
@@ -403,6 +444,7 @@ products:
     name: Ketchup mild
     unit_type: WEIGHT
     category: saucen
+    price_index_code: "01193"
     retailers:
       spar:
         external_id: "7285141"
@@ -413,6 +455,7 @@ products:
     name: Mais
     unit_type: WEIGHT
     category: konserven
+    price_index_code: "01179"
     retailers:
       spar:
         external_id: "2685854"
@@ -423,6 +466,7 @@ products:
     name: Marillenkonfitüre
     unit_type: WEIGHT
     category: suesse-aufstriche
+    price_index_code: "01183"
     retailers:
       spar:
         external_id: "2020005322233"
@@ -433,6 +477,7 @@ products:
     name: Blattspinat tiefgekühlt
     unit_type: WEIGHT
     category: tiefkuehlgemuese
+    price_index_code: "01178"
     retailers:
       spar:
         external_id: "7581663"
@@ -443,6 +488,7 @@ products:
     name: Pommes frites
     unit_type: WEIGHT
     category: tiefkuehl-kartoffelprodukte
+    price_index_code: "01179"
     retailers:
       spar:
         external_id: "2020006260954"
@@ -453,6 +499,7 @@ products:
     name: Zwiebeln gelb
     unit_type: WEIGHT
     category: gemuese
+    price_index_code: "01174"
     retailers:
       spar:
         external_id: "2020001465170"
@@ -463,6 +510,7 @@ products:
     name: Äpfel rot
     unit_type: WEIGHT
     category: obst
+    price_index_code: "01163"
     retailers:
       spar:
         external_id: "6725440"
@@ -473,6 +521,7 @@ products:
     name: Tomaten
     unit_type: WEIGHT
     category: gemuese
+    price_index_code: "01172"
     retailers:
       spar:
         external_id: "6735630"
@@ -483,6 +532,7 @@ products:
     name: Blütenhonig
     unit_type: WEIGHT
     category: suesse-aufstriche
+    price_index_code: "01183"
     retailers:
       spar:
         external_id: "2377643"
@@ -493,6 +543,7 @@ products:
     name: Milchschokolade
     unit_type: WEIGHT
     category: schokolade
+    price_index_code: "01185"
     retailers:
       spar:
         external_id: "6734855"
@@ -503,6 +554,7 @@ products:
     name: Orangensaft
     unit_type: VOLUME
     category: saft
+    price_index_code: "01210"
     retailers:
       spar:
         external_id: "2020005614192"

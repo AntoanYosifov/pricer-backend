@@ -17,7 +17,7 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 | Database schema, product list (50 staples) | Done |
 | Daily SPAR price run with an archive of raw responses | Running since 15 December 2026 |
 | Alerts when a daily run fails or never starts | Running since 19 December 2026 |
-| National price trend from Statistik Austria | Planned |
+| National price trend from Statistik Austria | Monthly import done, API endpoint planned |
 | Price badge from the tracked history | Done |
 | REST API | Product list with search and pages, product details with price history |
 | Price per kilo, litre or piece | Planned |
@@ -83,6 +83,7 @@ The app creates the schema, loads the product list and answers at <http://localh
 | `PRICER_SPAR_INGESTION_ENABLED` | `false` | Turns the daily price run on |
 | `PRICER_SPAR_INGESTION_CRON` | `0 30 6 * * *` | When it runs, in Vienna time |
 | `SPAR_PRICE_URL` | empty | Address of the price source |
+| `PRICER_PRICE_INDEX_ENABLED` | `false` | Imports the national food price index from Statistik Austria. Looks for the previous month once a day until it is published and stored |
 | `PRICER_HEARTBEAT_URL` | empty | Ping URL of the outside monitor; empty means no pings |
 | `PRICER_ARCHIVE_DIR` | `var/raw` | Where raw responses are saved |
 
@@ -147,11 +148,12 @@ The code in `com.antdevrealm.pricer_backend` is grouped by what it does:
 | `catalog` | Retailers, outlets, categories and products, plus the loader for [`products.yaml`](src/main/resources/seed/products.yaml) |
 | `price` | The recorded prices |
 | `badge` | Judges a price against its own history: plain Java, no Spring, no database |
+| `trend` | The national food price index from Statistik Austria: source client, parser, store and schedule |
 | `ingestion` | The price run: source client, parser, archive, writer, schedule and monitoring |
 | `api` | The REST endpoints: combine products, prices and badges into one answer |
 | `config` | Shared setup, such as the clock |
 
-Dependencies go one way: `ingestion` → `price` → `catalog`. `api` sits on top and reads from `catalog`, `price` and `badge`; nothing depends on it.
+Dependencies go one way: `ingestion` → `price` → `catalog`. `trend` uses only `catalog`, so the prices and the badge work without it. `api` sits on top and reads from `catalog`, `price` and `badge`; nothing depends on it.
 
 ## Agentic engineering workflow
 
@@ -169,6 +171,8 @@ This repository is also a hands-on AI engineering project. Features are built in
 ## Data and legal
 
 This is a non-commercial project. It is not affiliated with SPAR, BILLA or any other retailer, and the prices it records may be incomplete or wrong.
+
+The national food price index is open data. Datenquelle: Statistik Austria - [data.statistik.gv.at](https://data.statistik.gv.at), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Collected price data is not published here. The only exceptions are a few single responses used as test fixtures. Retailer names belong to their owners.
 

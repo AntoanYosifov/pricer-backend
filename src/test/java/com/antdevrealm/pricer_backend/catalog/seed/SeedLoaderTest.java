@@ -6,6 +6,7 @@ import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,10 +14,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -288,6 +292,45 @@ class SeedLoaderTest {
         load("initial.yaml");
 
         assertThat(output.getOut()).doesNotContain("is in the database but not in").doesNotContain("is_default is");
+    }
+
+    @Test
+    void thePriceIndexCodeFollowsTheYamlEvenWhenItIsRemoved() {
+        load("initial.yaml");
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", "01161"), tuple("butter", "01152"));
+
+        load("changed.yaml");
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", null), tuple("bio-bananen", "01169"),
+                tuple("butter", "0115"));
+    }
+
+    // qa-tester, issue #66: nothing but the code differs between these loads.
+    @Test
+    void aCodeOnlyChangeIsWrittenAndOnlyToThatProduct() throws IOException {
+        String initial = new ClassPathResource("seed-loader/initial.yaml").getContentAsString(StandardCharsets.UTF_8);
+        String butterLine = "price_index_code: \"01152\"";
+        assertThat(initial).contains(butterLine);
+        load("initial.yaml");
+        Map<String, String> before = rowVersions();
+        String butterId = jdbc.queryForObject("SELECT id::text FROM product WHERE slug = 'butter'", String.class);
+
+        loader.load(new ByteArrayResource(initial.replace(butterLine, "price_index_code: \"01145\"")
+                .getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", "01161"), tuple("butter", "01145"));
+        assertThat(rowVersions().entrySet().stream().filter(row -> !row.getValue().equals(before.get(row.getKey())))
+                .map(Map.Entry::getKey)).containsExactly(butterId);
+
+        loader.load(new ByteArrayResource(initial.replace(butterLine, "").getBytes(StandardCharsets.UTF_8)));
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", "01161"), tuple("butter", null));
+
+        load("initial.yaml");
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", "01161"), tuple("butter", "01152"));
+    }
+
+    private List<Tuple> priceIndexCodes() {
+        return jdbc.query("SELECT slug, price_index_code FROM product ORDER BY slug",
+                (row, rowNumber) -> tuple(row.getString("slug"), row.getString("price_index_code")));
     }
 
     @Test

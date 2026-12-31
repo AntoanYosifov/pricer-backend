@@ -30,7 +30,7 @@ class SeedFileValidatorTest {
     }
 
     private static SeedFile.Product product(String slug, String category, String externalId) {
-        return new SeedFile.Product(slug, "Name", UnitType.WEIGHT, category,
+        return new SeedFile.Product(slug, "Name", UnitType.WEIGHT, category, null,
                 Map.of("spar", new SeedFile.Listing(externalId, "https://www.spar.at/x")));
     }
 
@@ -57,6 +57,8 @@ class SeedFileValidatorTest {
         }
 
         assertThatCode(() -> validator.validate(file, "products.yaml")).doesNotThrowAnyException();
+        assertThat(file.products()).hasSize(50).allSatisfy(product ->
+                assertThat(product.priceIndexCode()).as(product.slug()).matches("01\\d{3}"));
     }
 
     @Test
@@ -96,7 +98,7 @@ class SeedFileValidatorTest {
 
     @Test
     void rejectsAProductReferencingAnUndeclaredRetailer() {
-        SeedFile.Product billa = new SeedFile.Product("butter", "Butter", UnitType.WEIGHT, "butter",
+        SeedFile.Product billa = new SeedFile.Product("butter", "Butter", UnitType.WEIGHT, "butter", null,
                 Map.of("billa", new SeedFile.Listing("1", "https://www.billa.at/x")));
 
         assertInvalid(file(billa), "product 'butter' retailer 'billa'", "not declared under retailers");
@@ -145,7 +147,7 @@ class SeedFileValidatorTest {
 
     @Test
     void rejectsMissingProductFields() {
-        SeedFile.Product bare = new SeedFile.Product(null, null, null, null,
+        SeedFile.Product bare = new SeedFile.Product(null, null, null, null, null,
                 Map.of("spar", new SeedFile.Listing("1", "https://www.spar.at/x")));
 
         assertInvalid(file(bare), "products[0]: missing slug", "products[0]: missing name",
@@ -154,7 +156,7 @@ class SeedFileValidatorTest {
 
     @Test
     void rejectsMissingListingFields() {
-        SeedFile.Product p = new SeedFile.Product("a", "A", UnitType.WEIGHT, "x",
+        SeedFile.Product p = new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", null,
                 Map.of("spar", new SeedFile.Listing(null, null)));
 
         assertInvalid(file(p), "product 'a' retailer 'spar': missing external_id",
@@ -182,7 +184,7 @@ class SeedFileValidatorTest {
 
     @Test
     void rejectsAProductWithoutListings() {
-        assertInvalid(file(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", Map.of())),
+        assertInvalid(file(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", null, Map.of())),
                 "product 'a': at least one retailer listing is required");
     }
 
@@ -197,13 +199,28 @@ class SeedFileValidatorTest {
                 "retailers: at least one retailer is required", "products: at least one product is required");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1", "011520", "01.1.5.2", "0115x", " 01152", "01152\n", "٠١١٥٢"})
+    void rejectsAPriceIndexCodeThatIsNotTwoToFiveDigits(String priceIndexCode) {
+        assertInvalid(file(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", priceIndexCode,
+                Map.of("spar", new SeedFile.Listing("1", "https://www.spar.at/x")))), "product 'a': price_index_code");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"01", "0115", "01152"})
+    void acceptsAPriceIndexCode(String priceIndexCode) {
+        assertThatCode(() -> validator.validate(file(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", priceIndexCode,
+                Map.of("spar", new SeedFile.Listing("1", "https://www.spar.at/x")))), "test.yaml"))
+                .doesNotThrowAnyException();
+    }
+
     @Test
     void rejectsEmptyListEntries() {
         List<SeedFile.Product> products = new ArrayList<>();
         products.add(null);
         Map<String, SeedFile.Listing> listings = new LinkedHashMap<>();
         listings.put("spar", null);
-        products.add(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", listings));
+        products.add(new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", null, listings));
 
         assertInvalid(new SeedFile(List.of(spar(outlet("8999", true))), products),
                 "products[0]: empty entry", "product 'a' retailer 'spar': empty entry");
@@ -251,7 +268,7 @@ class SeedFileValidatorTest {
     void anExternalIdIsOnlyUniquePerRetailer() {
         SeedFile.Retailer billa = new SeedFile.Retailer("billa", "BILLA", "https://www.billa.at",
                 List.of(outlet("online", true)));
-        SeedFile.Product onBilla = new SeedFile.Product("b", "B", UnitType.WEIGHT, "x",
+        SeedFile.Product onBilla = new SeedFile.Product("b", "B", UnitType.WEIGHT, "x", null,
                 Map.of("billa", new SeedFile.Listing("1407969", "https://www.billa.at/b")));
 
         assertThatCode(() -> validator.validate(
@@ -271,7 +288,7 @@ class SeedFileValidatorTest {
 
     @Test
     void retailerCodeMatchingIsCaseSensitive() {
-        SeedFile.Product upper = new SeedFile.Product("a", "A", UnitType.WEIGHT, "x",
+        SeedFile.Product upper = new SeedFile.Product("a", "A", UnitType.WEIGHT, "x", null,
                 Map.of("SPAR", new SeedFile.Listing("1", "https://www.spar.at/x")));
 
         assertInvalid(file(upper), "product 'a' retailer 'SPAR'", "not declared under retailers");

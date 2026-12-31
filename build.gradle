@@ -49,6 +49,6 @@ tasks.named('test') {
 	useJUnitPlatform()
 	// Deployment switches from the developer's shell must not turn on live ingestion or pings inside the tests.
 	['PRICER_SPAR_INGESTION_ENABLED', 'PRICER_SPAR_INGESTION_CRON', 'SPAR_PRICE_URL', 'SPAR_PRODUCT_URL',
-	 'PRICER_HEARTBEAT_URL']
+	 'PRICER_HEARTBEAT_URL', 'PRICER_PRICE_INDEX_ENABLED']
 			.each { environment.remove(it) }
 }

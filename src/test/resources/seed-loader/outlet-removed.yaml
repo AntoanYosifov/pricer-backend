@@ -12,6 +12,7 @@ products:
     name: Butter
     unit_type: WEIGHT
     category: butter
+    price_index_code: "01152"
     retailers:
       spar:
         external_id: "2020001016297"
@@ -21,6 +22,7 @@ products:
     name: Bananen
     unit_type: WEIGHT
     category: obst
+    price_index_code: "01161"
     retailers:
       spar:
         external_id: "6942526"

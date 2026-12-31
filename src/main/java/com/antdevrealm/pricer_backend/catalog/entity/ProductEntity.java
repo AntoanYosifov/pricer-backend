@@ -43,6 +43,10 @@ public class ProductEntity {
     @Column
     private String ean;
 
+    /** The official food group whose national price index fits this product. Null: none does. */
+    @Column(name = "price_index_code")
+    private String priceIndexCode;
+
     @Column(name = "removed_from_seed_at")
     private Instant removedFromSeedAt;
 
@@ -94,6 +98,14 @@ public class ProductEntity {
 
     public void setEan(String ean) {
         this.ean = ean;
+    }
+
+    public String getPriceIndexCode() {
+        return priceIndexCode;
+    }
+
+    public void setPriceIndexCode(String priceIndexCode) {
+        this.priceIndexCode = priceIndexCode;
     }
 
     public Instant getRemovedFromSeedAt() {
