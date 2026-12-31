@@ -131,6 +131,12 @@ class PriceIndexScheduleTest {
         }
 
         @Test
+        void aSwitchedOnImportRunsSoonAfterTheStartAndThenDaily() {
+            assertThat(environment.getProperty("pricer.price-index.initial-delay")).isEqualTo("1m");
+            assertThat(environment.getProperty("pricer.price-index.interval")).isEqualTo("24h");
+        }
+
+        @Test
         void eachScheduleHasItsOwnThread() {
             assertThat(environment.getProperty("spring.task.scheduling.pool.size", Integer.class)).isEqualTo(2);
         }

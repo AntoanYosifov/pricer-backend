@@ -121,6 +121,26 @@ class PriceIndexImportServiceTest {
         assertThat(output).contains("without values").contains("[typo]");
     }
 
+    @Test
+    void aCodeChangedAfterTheImportIsStillNamedInAWarning(CapturedOutput output) {
+        runAt("2026-12-18T09:00:00Z");
+        insertProducts("('typo', '01199', NULL::timestamptz)");
+
+        runAt("2026-12-31T09:00:00Z");
+
+        verify(source, times(1)).fetch();
+        assertThat(output).contains("without values").contains("[typo]");
+    }
+
+    @Test
+    void onlyAnOverdueMonthIsAWarning(CapturedOutput output) {
+        runAt("2027-01-31T09:00:00Z");
+        assertThat(output).doesNotContain("overdue");
+
+        runAt("2027-02-01T09:00:00Z");
+        assertThat(output).contains("WARN").contains("newest price index month is 2026-11").contains("overdue");
+    }
+
     // ---- adversarial additions (qa-tester, issue #66) ----
 
     @ParameterizedTest
