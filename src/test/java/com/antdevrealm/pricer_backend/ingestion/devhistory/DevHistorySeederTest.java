@@ -36,6 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
@@ -52,8 +53,10 @@ import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -154,6 +157,55 @@ class DevHistorySeederTest {
                 .hasSize(jdbc.queryForObject("SELECT count(DISTINCT price_index_code) FROM product", Integer.class))
                 .containsOnly(lastMonth, null).containsOnlyOnce((String) null);
         assertThat(context.getBeansOfType(PriceIndexSchedule.class)).isEmpty();
+    }
+
+    // ---- adversarial additions (qa-tester, issue #67) ----
+
+    @Test
+    void theTrendEndpointShowsATrendForEveryProductExceptThoseOfOneGroup() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build();
+        String lastMonth = YearMonth.now(clock).minusMonths(1).toString();
+        Set<String> codesWithoutTrend = new HashSet<>();
+        int withTrend = 0;
+
+        for (Map<String, Object> product : jdbc.queryForList("SELECT slug, price_index_code FROM product")) {
+            String slug = (String) product.get("slug");
+            String body = mockMvc.perform(get("/api/products/{slug}/national-trend", slug))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+            if (JsonPath.read(body, "$.group") == null) {
+                codesWithoutTrend.add((String) product.get("price_index_code"));
+                assertThat(JsonPath.<List<Object>>read(body, "$.months")).as(slug).isEmpty();
+            } else {
+                withTrend++;
+                assertThat(JsonPath.<String>read(body, "$.group.code")).as(slug)
+                        .isEqualTo(product.get("price_index_code"));
+                assertThat(JsonPath.<String>read(body, "$.latestMonth")).as(slug).isEqualTo(lastMonth);
+                assertThat(JsonPath.<Object>read(body, "$.percentVsYearAgo")).as(slug).isNotNull();
+            }
+        }
+
+        assertThat(codesWithoutTrend).hasSize(1).doesNotContainNull();
+        assertThat(withTrend).isPositive();
+    }
+
+    @Test
+    void theFirstStartOnAnEmptyDatabaseInventsTheTrendToo() {
+        List<String> invented = trend();
+        jdbc.execute("TRUNCATE retailer, outlet, category, product, retailer_product, ingestion_run, "
+                + "price_observation, price_index, price_index_group");
+
+        startDevApp(DevDatabase.NAME).close();
+
+        assertThat(invented).isNotEmpty();
+        assertThat(trend()).isEqualTo(invented);
+    }
+
+    private List<String> trend() {
+        return jdbc.queryForList("""
+                SELECT g.code || ' ' || i.month || ' ' || i.index_value
+                FROM price_index_group g JOIN price_index i ON i.price_index_group_id = g.id
+                ORDER BY g.code, i.month""", String.class);
     }
 
     @Test
