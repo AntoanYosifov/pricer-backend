@@ -101,6 +101,17 @@ class StatistikAustriaSourceTest {
         assertThatThrownBy(() -> source(valuesUrl).fetch()).isInstanceOf(StatistikAustriaException.class);
     }
 
+    @Test
+    void aNewestMonthThatSomeGroupsStillLackIsRefused() {
+        String groups = GROUPS + "VPICOICOP18-01152;01152 Butter\n";
+        String octoberOnly = VALUES + "VPIZR-202610;VPICOICOP18-01152;103,00000\n";
+
+        assertThatThrownBy(() -> fetch(ok(octoberOnly), groups)).isInstanceOf(StatistikAustriaException.class)
+                .hasMessageContaining("2026-11 is incomplete").hasMessageContaining("[01152]");
+        assertThat(fetch(ok(octoberOnly + "VPIZR-202611;VPICOICOP18-01152;104,00000\n"), groups).monthlyIndexDtos())
+                .hasSize(4);
+    }
+
     // ---- adversarial additions (qa-tester, issue #66) ----
 
     @ParameterizedTest
