@@ -14,6 +14,8 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Repository
 public class PriceIndexStore {
@@ -36,16 +38,12 @@ public class PriceIndexStore {
     }
 
     /**
-     * Replaces everything, because Statistik Austria revises earlier months. Fewer values than stored are refused: that
-     * is a cut-off file, or one that starts later and would drop history.
+     * Replaces everything, because Statistik Austria revises earlier months. A file that lacks a stored month
+     * of a group is refused: it is cut off, or it starts later and would drop history.
      */
     @Transactional
     public void replaceAll(List<PriceIndexGroupDto> priceIndexGroupDtos, List<MonthlyIndexDto> monthlyIndexDtos) {
-        Integer stored = jdbc.queryForObject("SELECT count(*) FROM price_index", Map.of(), Integer.class);
-        if (stored != null && monthlyIndexDtos.size() < stored) {
-            throw new IllegalStateException("the new price index has " + monthlyIndexDtos.size() + " values, but "
-                    + stored + " are stored. They are kept. If the smaller file is right, empty price_index first");
-        }
+        requireEveryStoredMonth(monthlyIndexDtos);
         jdbc.update("DELETE FROM price_index", Map.of());
         jdbc.update("DELETE FROM price_index_group", Map.of());
         jdbc.batchUpdate("INSERT INTO price_index_group (code, name) VALUES (:code, :name)", priceIndexGroupDtos.stream()
@@ -61,5 +59,21 @@ public class PriceIndexStore {
                                 .addValue("month", monthlyIndexDto.month().atDay(1), Types.DATE)
                                 .addValue("indexValue", monthlyIndexDto.indexValue()))
                         .toArray(SqlParameterSource[]::new));
+    }
+
+    private void requireEveryStoredMonth(List<MonthlyIndexDto> monthlyIndexDtos) {
+        List<String> storedMonths = jdbc.queryForList("""
+                SELECT g.code || ' ' || to_char(i.month, 'YYYY-MM')
+                FROM price_index i JOIN price_index_group g ON g.id = i.price_index_group_id
+                ORDER BY 1""", Map.of(), String.class);
+        Set<String> newMonths = monthlyIndexDtos.stream()
+                .map(monthlyIndexDto -> monthlyIndexDto.groupCode() + " " + monthlyIndexDto.month())
+                .collect(Collectors.toSet());
+        List<String> missingMonths = storedMonths.stream().filter(month -> !newMonths.contains(month)).toList();
+        if (!missingMonths.isEmpty()) {
+            throw new IllegalStateException("the new price index has " + monthlyIndexDtos.size() + " values, but "
+                    + storedMonths.size() + " are stored and it lacks " + missingMonths.size() + " of them, first "
+                    + missingMonths.getFirst() + ". They are kept. If the new file is right, empty price_index first");
+        }
     }
 }
