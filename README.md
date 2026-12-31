@@ -89,7 +89,7 @@ The app creates the schema, loads the product list and answers at <http://localh
 
 ### Run it with invented prices
 
-The `dev` profile fills a separate `pricer_dev` database with 90 days of invented prices, covering every badge state without waiting for real history. It never contacts a shop.
+The `dev` profile fills a separate `pricer_dev` database with 90 days of invented prices, covering every badge state without waiting for real history, and an invented national trend. It never contacts a shop.
 
 ```bash
 # Once: create the database
@@ -127,7 +127,7 @@ It returns one product, with the same fields plus the last 90 days of prices per
 curl http://localhost:8081/api/products/butter/national-trend
 ```
 
-It returns how prices of the product's official food group developed in Austria: up to 61 months, oldest first, and the change of the newest month against the same month a year earlier. The index is relative, with the average of 2020 as 100, so it is not a price in euros. A product without a trend answers with empty months. `source` holds the attribution to show next to the data.
+It returns how prices of the product's official food group developed in Austria: up to 61 months, oldest first, and the change of the newest month against the same month a year earlier. The index is relative, with the average of `baseYear` as 100, so it is not a price in euros. The newest month is provisional and can change with the next import. A product without a trend answers with empty months. `source` holds the attribution to show next to the data, with the licence and its link.
 
 ### Tests
 
@@ -156,10 +156,10 @@ The code in `com.antdevrealm.pricer_backend` is grouped by what it does:
 | `badge` | Judges a price against its own history: plain Java, no Spring, no database |
 | `trend` | The national food price index from Statistik Austria: source client, parser, store and schedule |
 | `ingestion` | The price run: source client, parser, archive, writer, schedule and monitoring |
-| `api` | The REST endpoints: combine products, prices and badges into one answer |
+| `api` | The REST endpoints: combine products, prices, badges and the national trend into one answer |
 | `config` | Shared setup, such as the clock |
 
-Dependencies go one way: `ingestion` → `price` → `catalog`. `trend` uses only `catalog`, so the prices and the badge work without it. `api` sits on top and reads from `catalog`, `price` and `badge`; nothing depends on it.
+Dependencies go one way: `ingestion` → `price` → `catalog`. `trend` uses only `catalog`, so the prices and the badge work without it. `api` sits on top and reads from `catalog`, `price`, `badge` and `trend`; nothing depends on it.
 
 ## Agentic engineering workflow
 
