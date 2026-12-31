@@ -29,6 +29,12 @@ public class PriceIndexStore {
                 .map(YearMonth::from);
     }
 
+    public List<String> findCodesWithValues() {
+        return jdbc.queryForList("""
+                SELECT code FROM price_index_group g
+                WHERE EXISTS (SELECT 1 FROM price_index i WHERE i.price_index_group_id = g.id)""", Map.of(), String.class);
+    }
+
     /**
      * Replaces everything, because Statistik Austria revises earlier months. Fewer values than stored are refused: that
      * is a cut-off file, or one that starts later and would drop history.
