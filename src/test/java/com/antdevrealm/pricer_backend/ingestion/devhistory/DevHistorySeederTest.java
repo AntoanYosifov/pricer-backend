@@ -260,6 +260,15 @@ class DevHistorySeederTest {
         assertThat(seedOrder).isLessThan(historyOrder);
     }
 
+    /** Only this seeder checks the database's name, so nothing else may delete before it has. */
+    @Test
+    void theInventedTrendWaitsUntilTheDatabaseIsChecked() {
+        int historyOrder = OrderUtils.getOrder(DevHistorySeeder.class, Ordered.LOWEST_PRECEDENCE);
+        int trendOrder = OrderUtils.getOrder(context.getType("devTrendSeeder"), Ordered.LOWEST_PRECEDENCE);
+
+        assertThat(historyOrder).isLessThan(trendOrder);
+    }
+
     @Test
     void anotherStartOnTheSameDayGivesTheSameHistory() {
         List<Map<String, Object>> before = history();
