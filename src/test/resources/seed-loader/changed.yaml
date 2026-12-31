@@ -15,6 +15,7 @@ products:
     name: Teebutter
     unit_type: WEIGHT
     category: milchprodukte
+    price_index_code: "0115"
     retailers:
       spar:
         external_id: "2020001016297"
@@ -33,6 +34,7 @@ products:
     name: Bio-Bananen
     unit_type: WEIGHT
     category: obst
+    price_index_code: "01169"
     retailers:
       spar:
         external_id: "6942526"

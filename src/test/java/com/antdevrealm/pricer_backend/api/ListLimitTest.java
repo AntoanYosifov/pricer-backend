@@ -91,6 +91,13 @@ class ListLimitTest {
                 JOIN product p ON p.id = rp.product_id AND p.slug = 'p-1'
                 JOIN outlet o ON o.retailer_id = rp.retailer_id
                 CROSS JOIN generate_series(0, ?) AS day""", LIMIT);
+        jdbc.update("INSERT INTO price_index_group (code, name) SELECT 'g-' || number, 'G' FROM generate_series(1, ?) AS number", rows);
+        jdbc.update("""
+                INSERT INTO price_index (price_index_group_id, month, index_value)
+                SELECT id, date_trunc('month', CURRENT_DATE) - number * INTERVAL '1 month', 100
+                FROM price_index_group CROSS JOIN generate_series(1, ?) AS number
+                WHERE code = 'g-1'""", rows);
+        jdbc.update("UPDATE product SET price_index_code = 'g-1'");
 
         List<String> tables = jdbc.queryForList("SELECT tablename FROM pg_tables "
                 + "WHERE schemaname = current_schema() AND tablename <> 'flyway_schema_history'", String.class);

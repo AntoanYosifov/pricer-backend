@@ -6,6 +6,7 @@ import com.antdevrealm.pricer_backend.catalog.repository.OutletRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerProductRepository;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -288,6 +289,21 @@ class SeedLoaderTest {
         load("initial.yaml");
 
         assertThat(output.getOut()).doesNotContain("is in the database but not in").doesNotContain("is_default is");
+    }
+
+    @Test
+    void thePriceIndexCodeFollowsTheYamlEvenWhenItIsRemoved() {
+        load("initial.yaml");
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", "01161"), tuple("butter", "01152"));
+
+        load("changed.yaml");
+        assertThat(priceIndexCodes()).containsExactly(tuple("bananen", null), tuple("bio-bananen", "01169"),
+                tuple("butter", "0115"));
+    }
+
+    private List<Tuple> priceIndexCodes() {
+        return jdbc.query("SELECT slug, price_index_code FROM product ORDER BY slug",
+                (row, rowNumber) -> tuple(row.getString("slug"), row.getString("price_index_code")));
     }
 
     @Test
