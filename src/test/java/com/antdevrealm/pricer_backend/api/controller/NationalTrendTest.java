@@ -221,6 +221,7 @@ class NationalTrendTest {
 
         BigDecimal yearAgo = new BigDecimal(JsonPath.read(body, "$.months[0].index").toString());
         BigDecimal newest = new BigDecimal(JsonPath.read(body, "$.months[1].index").toString());
+        assertThat(yearAgo).as("shown as stored, not rounded").isEqualByComparingTo("100.04999");
         BigDecimal fromTheMonths = newest.subtract(yearAgo).multiply(new BigDecimal("100"))
                 .divide(yearAgo, 1, RoundingMode.HALF_UP);
         assertThat(new BigDecimal(JsonPath.read(body, "$.percentVsYearAgo").toString()))
