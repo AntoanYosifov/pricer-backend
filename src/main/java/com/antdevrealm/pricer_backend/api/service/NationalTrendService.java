@@ -22,11 +22,15 @@ public class NationalTrendService {
 
     /** Five years, and the same month before them. */
     private static final int MONTHS = 61;
+    /** Of the imported file. Its average is 100. */
+    private static final int BASE_YEAR = 2020;
     private static final int PERCENT_SCALE = 1;
     private static final NationalTrendSourceDto STATISTIK_AUSTRIA = new NationalTrendSourceDto(
-            "Datenquelle: Statistik Austria - data.statistik.gv.at", "https://data.statistik.gv.at", "CC BY 4.0");
+            "Datenquelle: Statistik Austria - data.statistik.gv.at",
+            "https://data.statistik.gv.at/web/meta.jsp?dataset=OGD_vpi20c18_VPI_2020COICOP18_1", "CC BY 4.0",
+            "https://creativecommons.org/licenses/by/4.0/", "The change against a year ago is our own calculation.");
     private static final NationalTrendDto NO_TREND =
-            new NationalTrendDto(null, null, null, List.of(), STATISTIK_AUSTRIA);
+            new NationalTrendDto(null, null, null, BASE_YEAR, List.of(), STATISTIK_AUSTRIA);
 
     private final ProductRepository productRepo;
     private final PriceIndexStore priceIndexStore;
@@ -55,6 +59,7 @@ public class NationalTrendService {
                         priceIndexSeriesDto.priceIndexGroupDto().name()),
                 monthlyIndexDtos.getLast().month(),
                 percentVsYearAgo(monthlyIndexDtos),
+                BASE_YEAR,
                 monthlyIndexDtos.stream()
                         .map(monthlyIndexDto -> new NationalTrendMonthDto(monthlyIndexDto.month(),
                                 withoutPaddedZeros(monthlyIndexDto.indexValue())))
