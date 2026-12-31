@@ -21,9 +21,8 @@ import java.util.Optional;
 public class NationalTrendService {
 
     /** Five years, and the same month before them. */
-    private static final int MAXIMUM_MONTHS = 61;
-    /** Statistik Austria publishes one decimal. */
-    private static final int PUBLISHED_SCALE = 1;
+    private static final int MONTHS = 61;
+    private static final int PERCENT_SCALE = 1;
     private static final NationalTrendSourceDto STATISTIK_AUSTRIA = new NationalTrendSourceDto(
             "Datenquelle: Statistik Austria - data.statistik.gv.at", "https://data.statistik.gv.at", "CC BY 4.0");
     private static final NationalTrendDto NO_TREND =
@@ -44,7 +43,7 @@ public class NationalTrendService {
             return Optional.empty();
         }
         return Optional.of(Optional.ofNullable(productListingDtos.getFirst().priceIndexCode())
-                .flatMap(priceIndexCode -> priceIndexStore.findSeries(priceIndexCode, MAXIMUM_MONTHS))
+                .flatMap(priceIndexCode -> priceIndexStore.findSeries(priceIndexCode, MONTHS))
                 .map(NationalTrendService::toNationalTrendDto)
                 .orElse(NO_TREND));
     }
@@ -58,9 +57,15 @@ public class NationalTrendService {
                 percentVsYearAgo(monthlyIndexDtos),
                 monthlyIndexDtos.stream()
                         .map(monthlyIndexDto -> new NationalTrendMonthDto(monthlyIndexDto.month(),
-                                monthlyIndexDto.indexValue().setScale(PUBLISHED_SCALE, RoundingMode.HALF_UP)))
+                                withoutPaddedZeros(monthlyIndexDto.indexValue())))
                         .toList(),
                 STATISTIK_AUSTRIA);
+    }
+
+    /** 103.40000 becomes 103.4. Not rounded, so that the yearly change can be checked against the months. */
+    private static BigDecimal withoutPaddedZeros(BigDecimal indexValue) {
+        BigDecimal shortest = indexValue.stripTrailingZeros();
+        return shortest.setScale(Math.max(shortest.scale(), 0));
     }
 
     private static BigDecimal percentVsYearAgo(List<MonthlyIndexDto> monthlyIndexDtos) {
@@ -71,7 +76,7 @@ public class NationalTrendService {
                 .map(MonthlyIndexDto::indexValue)
                 .findFirst()
                 .map(indexYearAgo -> newestMonthlyIndexDto.indexValue().subtract(indexYearAgo).movePointRight(2)
-                        .divide(indexYearAgo, PUBLISHED_SCALE, RoundingMode.HALF_UP))
+                        .divide(indexYearAgo, PERCENT_SCALE, RoundingMode.HALF_UP))
                 .orElse(null);
     }
 }

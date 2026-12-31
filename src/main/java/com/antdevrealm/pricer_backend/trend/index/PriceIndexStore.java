@@ -36,21 +36,22 @@ public class PriceIndexStore {
                 WHERE EXISTS (SELECT 1 FROM price_index i WHERE i.price_index_group_id = g.id)""", Map.of(), String.class);
     }
 
-    /** The group's newest months. Empty for an unknown group and for one without values. */
-    public Optional<PriceIndexSeriesDto> findSeries(String code, int maximumMonths) {
-        List<SeriesRow> newestFirstSeriesRows = jdbc.query("""
+    /** The group's months in the span that ends at its newest one; a gap doesn't make it longer. Empty for an unknown group and for one without values. */
+    public Optional<PriceIndexSeriesDto> findSeries(String code, int months) {
+        List<SeriesRow> seriesRows = jdbc.query("""
                 SELECT g.code, g.name, i.month, i.index_value
                 FROM price_index i
                 JOIN price_index_group g ON g.id = i.price_index_group_id
-                WHERE g.code = :code
-                ORDER BY i.month DESC
-                LIMIT :maximumMonths""", Map.of("code", code, "maximumMonths", maximumMonths), (row, rowNumber) ->
+                WHERE g.code = :code AND i.month > (
+                    SELECT max(newest.month) - make_interval(months => :months)
+                    FROM price_index newest WHERE newest.price_index_group_id = g.id)
+                ORDER BY i.month""", Map.of("code", code, "months", months), (row, rowNumber) ->
                 new SeriesRow(new PriceIndexGroupDto(row.getString("code"), row.getString("name")),
                         new MonthlyIndexDto(row.getString("code"),
                                 YearMonth.from(row.getObject("month", LocalDate.class)), row.getBigDecimal("index_value"))));
-        return newestFirstSeriesRows.stream().findFirst()
-                .map(newestSeriesRow -> new PriceIndexSeriesDto(newestSeriesRow.priceIndexGroupDto(),
-                        newestFirstSeriesRows.reversed().stream().map(SeriesRow::monthlyIndexDto).toList()));
+        return seriesRows.stream().findFirst()
+                .map(firstSeriesRow -> new PriceIndexSeriesDto(firstSeriesRow.priceIndexGroupDto(),
+                        seriesRows.stream().map(SeriesRow::monthlyIndexDto).toList()));
     }
 
     /**
