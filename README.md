@@ -17,9 +17,9 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 | Database schema, product list (50 staples) | Done |
 | Daily SPAR price run with an archive of raw responses | Running since 15 December 2026 |
 | Alerts when a daily run fails or never starts | Running since 19 December 2026 |
-| National price trend from Statistik Austria | Monthly import done, API endpoint planned |
+| National price trend from Statistik Austria | Monthly import and API |
 | Price badge from the tracked history | Done |
-| REST API | Product list with search and pages, product details with price history |
+| REST API | Product list with search and pages, product details with price history, national price trend |
 | Price per kilo, litre or piece | Planned |
 | Frontend | Planned |
 | BILLA as the second retailer | Planned |
@@ -122,6 +122,12 @@ curl http://localhost:8081/api/products/butter
 ```
 
 It returns one product, with the same fields plus the last 90 days of prices per store, oldest first. A `null` price means the product was unavailable that day. A day that was never recorded is left out, so a gap stays visible.
+
+```bash
+curl http://localhost:8081/api/products/butter/national-trend
+```
+
+It returns how prices of the product's official food group developed in Austria: up to 61 months, oldest first, and the change of the newest month against the same month a year earlier. The index is relative, with the average of 2020 as 100, so it is not a price in euros. A product without a trend answers with empty months. `source` holds the attribution to show next to the data.
 
 ### Tests
 
