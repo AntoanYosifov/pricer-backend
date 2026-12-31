@@ -57,9 +57,11 @@ class PriceIndexImportServiceTest {
     }
 
     private static StatistikAustriaResponse fileUpTo(YearMonth newest) {
-        return new StatistikAustriaResponse(List.of(new PriceIndexGroupDto("01152", "Butter")), List.of(
-                new MonthlyIndexDto("01152", newest.minusMonths(1), new BigDecimal("104")),
-                new MonthlyIndexDto("01152", newest, new BigDecimal("103"))));
+        YearMonth october = YearMonth.of(2026, 10);
+        YearMonth oldest = newest.isAfter(october) ? october : newest.minusMonths(1);
+        return new StatistikAustriaResponse(List.of(new PriceIndexGroupDto("01152", "Butter")),
+                Stream.iterate(oldest, month -> !month.isAfter(newest), month -> month.plusMonths(1))
+                        .map(month -> new MonthlyIndexDto("01152", month, new BigDecimal("103"))).toList());
     }
 
     private void runAt(String instant) {
@@ -217,13 +219,14 @@ class PriceIndexImportServiceTest {
         YearMonth december = YearMonth.of(2026, 12);
         PriceIndexGroupDto butter = new PriceIndexGroupDto("01152", "Butter");
         MonthlyIndexDto good = new MonthlyIndexDto("01152", november, new BigDecimal("9"));
+        MonthlyIndexDto october = new MonthlyIndexDto("01152", YearMonth.of(2026, 10), new BigDecimal("9"));
         return Stream.of(
                 arguments("fewer values than stored", new StatistikAustriaResponse(List.of(butter), List.of(good))),
                 arguments("a zero value", new StatistikAustriaResponse(List.of(butter),
-                        List.of(good, new MonthlyIndexDto("01152", december, BigDecimal.ZERO)))),
-                arguments("one month twice", new StatistikAustriaResponse(List.of(butter), List.of(good, good))),
+                        List.of(october, good, new MonthlyIndexDto("01152", december, BigDecimal.ZERO)))),
+                arguments("one month twice", new StatistikAustriaResponse(List.of(butter), List.of(october, good, good))),
                 arguments("a value too large for the column", new StatistikAustriaResponse(List.of(butter),
-                        List.of(good, new MonthlyIndexDto("01152", december, new BigDecimal("100000"))))));
+                        List.of(october, good, new MonthlyIndexDto("01152", december, new BigDecimal("100000"))))));
     }
 
     // Without the test's transaction, so that the store's own rollback is what keeps the old values.
