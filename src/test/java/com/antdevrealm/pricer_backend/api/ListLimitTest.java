@@ -29,7 +29,8 @@ class ListLimitTest {
     private static final int LIMIT = 100;
 
     /** For a path with a variable, a value that exists. All products are in category c-1. */
-    private static final Map<String, String> EXAMPLES = Map.of("/api/products/{slug}", "/api/products/p-1");
+    private static final Map<String, String> EXAMPLES = Map.of("/api/products/{slug}", "/api/products/p-1",
+            "/api/products/{slug}/national-trend", "/api/products/p-1/national-trend");
 
     @Autowired
     WebApplicationContext webApplicationContext;
