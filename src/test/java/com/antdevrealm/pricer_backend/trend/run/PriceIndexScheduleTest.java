@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfigurati
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
@@ -18,6 +19,7 @@ import org.springframework.scheduling.config.ScheduledTaskHolder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -60,6 +62,24 @@ class PriceIndexScheduleTest {
         new PriceIndexSchedule(importService).runDaily();
 
         verify(importService).run();
+    }
+
+    /** In a real environment, PRICER_PRICE_INDEX_ENABLED also sets pricer.price-index.enabled and beats the dev profile's file. */
+    @Test
+    void theDevProfileNeverImportsEvenWhenTheEnvironmentSwitchesItOn() {
+        SystemEnvironmentPropertySource environmentVariables = new SystemEnvironmentPropertySource(
+                "testEnvironment-systemEnvironment", Map.of("PRICER_PRICE_INDEX_ENABLED", "true"));
+        ApplicationContextRunner switchedOn = new ApplicationContextRunner()
+                .withBean(PriceIndexImportService.class, () -> importService)
+                .withUserConfiguration(PriceIndexSchedule.class)
+                .withPropertyValues("pricer.price-index.initial-delay=1h", "pricer.price-index.interval=24h");
+
+        switchedOn.withInitializer(ctx -> ctx.getEnvironment().getPropertySources().addFirst(environmentVariables))
+                .run(ctx -> assertThat(ctx).hasSingleBean(PriceIndexSchedule.class));
+        switchedOn.withInitializer(ctx -> {
+            ctx.getEnvironment().getPropertySources().addFirst(environmentVariables);
+            ctx.getEnvironment().addActiveProfile("dev");
+        }).run(ctx -> assertThat(ctx).doesNotHaveBean(PriceIndexSchedule.class));
     }
 
     // ---- adversarial addition (qa-tester, issue #66) ----
