@@ -26,7 +26,7 @@ class StatistikAustriaParser {
     private static final Pattern YEARLY_AVERAGE = Pattern.compile("VPIZR-\\d{4}");
     private static final Pattern INDEX_VALUE = Pattern.compile("\\d{1,5},\\d{1,5}");
     /** "01152   Butter (V)": the code again, and a mark for goods that are used up. */
-    private static final Pattern GROUP_NAME = Pattern.compile("\\d+\\s+(.+?)(\\s*\\(V\\))?");
+    private static final Pattern GROUP_NAME = Pattern.compile("\\d+\\s++(?!\\(V\\)$)(.+?)(\\s*\\(V\\))?");
 
     List<MonthlyIndexDto> parseValues(String csv) {
         List<MonthlyIndexDto> monthlyIndexDtos = new ArrayList<>();
