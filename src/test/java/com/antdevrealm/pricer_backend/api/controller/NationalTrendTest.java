@@ -51,9 +51,11 @@ class NationalTrendTest {
     private static final YearMonth NOVEMBER = YearMonth.of(2026, 11);
     private static final String SOURCE = """
             "source": {"text": "Datenquelle: Statistik Austria - data.statistik.gv.at",
-                       "url": "https://data.statistik.gv.at", "license": "CC BY 4.0"}""";
+                       "url": "https://data.statistik.gv.at/web/meta.jsp?dataset=OGD_vpi20c18_VPI_2020COICOP18_1",
+                       "license": "CC BY 4.0", "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+                       "note": "The change against a year ago is our own calculation."}""";
     private static final String NO_TREND = """
-            {"group": null, "latestMonth": null, "percentVsYearAgo": null, "months": [], %s}""".formatted(SOURCE);
+            {"group": null, "latestMonth": null, "percentVsYearAgo": null, "baseYear": 2020, "months": [], %s}""".formatted(SOURCE);
 
     @Autowired
     WebApplicationContext webApplicationContext;
@@ -101,7 +103,7 @@ class NationalTrendTest {
 
         getTrend("butter").andExpect(status().isOk()).andExpect(content().json("""
                 {"group": {"code": "01152", "name": "Butter und Fette"}, "latestMonth": "2026-11",
-                 "percentVsYearAgo": -11.7,
+                 "percentVsYearAgo": -11.7, "baseYear": 2020,
                  "months": [{"month": "2025-11", "index": 117.1}, {"month": "2026-11", "index": 103.4}], %s}"""
                 .formatted(SOURCE), STRICT));
     }
@@ -223,6 +225,15 @@ class NationalTrendTest {
                 .divide(yearAgo, 1, RoundingMode.HALF_UP);
         assertThat(new BigDecimal(JsonPath.read(body, "$.percentVsYearAgo").toString()))
                 .isEqualByComparingTo(fromTheMonths);
+    }
+
+    /** Compared as text, because 100, 100.00000 and 1E+2 are the same number to a JSON comparison. */
+    @Test
+    void theIndexIsWrittenWithoutPaddedZerosOrAnExponent() throws Exception {
+        store(butter(NOVEMBER.minusMonths(1), "100.00000"), butter(NOVEMBER, "103.40000"));
+
+        assertThat(getTrend("butter").andReturn().getResponse().getContentAsString())
+                .contains("\"index\":100}").contains("\"index\":103.4}");
     }
 
     /** The database allows any positive value, so the smallest ones must not break the answer. */
