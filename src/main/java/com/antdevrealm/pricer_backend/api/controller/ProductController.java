@@ -1,7 +1,9 @@
 package com.antdevrealm.pricer_backend.api.controller;
 
+import com.antdevrealm.pricer_backend.api.dto.NationalTrendDto;
 import com.antdevrealm.pricer_backend.api.dto.ProductDetailsDto;
 import com.antdevrealm.pricer_backend.api.dto.ProductPageDto;
+import com.antdevrealm.pricer_backend.api.service.NationalTrendService;
 import com.antdevrealm.pricer_backend.api.service.ProductService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,9 +21,11 @@ class ProductController {
     static final int MAXIMUM_PAGE_SIZE = 100;
 
     private final ProductService productService;
+    private final NationalTrendService nationalTrendService;
 
-    ProductController(ProductService productService) {
+    ProductController(ProductService productService, NationalTrendService nationalTrendService) {
         this.productService = productService;
+        this.nationalTrendService = nationalTrendService;
     }
 
     @GetMapping
@@ -46,5 +50,10 @@ class ProductController {
     @GetMapping("/{slug}")
     ResponseEntity<ProductDetailsDto> findBySlug(@PathVariable String slug) {
         return ResponseEntity.of(productService.findBySlug(slug));
+    }
+
+    @GetMapping("/{slug}/national-trend")
+    ResponseEntity<NationalTrendDto> findNationalTrend(@PathVariable String slug) {
+        return ResponseEntity.of(nationalTrendService.findBySlug(slug));
     }
 }

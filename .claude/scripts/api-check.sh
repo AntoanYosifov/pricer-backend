@@ -39,8 +39,8 @@ port=""
 for _ in $(seq 120); do
   app_pid=$(sed -nE 's/.* INFO ([0-9]+) --- .*Starting PricerBackendApplication.*/\1/p' "$log" | head -1)
   port=$(sed -nE 's/.*Tomcat started on port ([0-9]+).*/\1/p' "$log" | head -1)
-  # The prices are written after the port opens.
-  if [[ -n $port ]] && grep -q 'Dev history:' "$log"; then break; fi
+  # The invented data is written after the port opens, the trend last.
+  if [[ -n $port ]] && grep -q 'Dev trend:' "$log"; then break; fi
   kill -0 "$gradle_pid" 2>/dev/null || break
   port=""
   sleep 1

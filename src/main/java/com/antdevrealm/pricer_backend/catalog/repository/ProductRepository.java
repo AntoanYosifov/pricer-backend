@@ -33,7 +33,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     @Query("""
             select new com.antdevrealm.pricer_backend.catalog.dto.ProductListingDto(
-                p.slug, p.name, c.slug, p.unitType, rp.id, r.code, r.name, rp.url)
+                p.slug, p.name, c.slug, p.unitType, p.priceIndexCode, rp.id, r.code, r.name, rp.url)
             from ProductEntity p
             join p.category c
             left join RetailerProductEntity rp on rp.product = p and rp.removedFromSeedAt is null
