@@ -14,7 +14,7 @@ record SeedFile(List<Retailer> retailers, List<Product> products) {
     record Outlet(String externalCode, String name, Boolean isDefault) {
     }
 
-    record Product(String slug, String name, UnitType unitType, String category,
+    record Product(String slug, String name, UnitType unitType, String category, String priceIndexCode,
                    Map<String, Listing> retailers) {
     }
 
