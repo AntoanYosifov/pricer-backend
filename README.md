@@ -83,7 +83,7 @@ The app creates the schema, loads the product list and answers at <http://localh
 | `PRICER_SPAR_INGESTION_ENABLED` | `false` | Turns the daily price run on |
 | `PRICER_SPAR_INGESTION_CRON` | `0 30 6 * * *` | When it runs, in Vienna time |
 | `SPAR_PRICE_URL` | empty | Address of the price source |
-| `PRICER_PRICE_INDEX_ENABLED` | `false` | Imports the national food price index from Statistik Austria. Checks once a day, downloads once a month |
+| `PRICER_PRICE_INDEX_ENABLED` | `false` | Imports the national food price index from Statistik Austria. Looks for the previous month once a day until it is published and stored |
 | `PRICER_HEARTBEAT_URL` | empty | Ping URL of the outside monitor; empty means no pings |
 | `PRICER_ARCHIVE_DIR` | `var/raw` | Where raw responses are saved |
 
