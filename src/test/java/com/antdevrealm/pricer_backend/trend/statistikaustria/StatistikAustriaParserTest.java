@@ -82,4 +82,64 @@ class StatistikAustriaParserTest {
         assertThatThrownBy(() -> parser.parseGroups(GROUPS_HEADER + "VPICOICOP18-01152;;x;y"))
                 .isInstanceOf(StatistikAustriaException.class).hasMessageContaining("VPICOICOP18-01152");
     }
+
+    // ---- adversarial additions (qa-tester, issue #66) ----
+
+    @ParameterizedTest
+    @ValueSource(strings = {"VPIZR-20261", "VPIZR-2026111", "VPIZR-2026-11", "VPIZR-202611x", "202611", "VPIZR-", ""})
+    void anUnreadableMonthIsNeverSilentlySkipped(String month) {
+        String good = "VPIZR-202610;VPICOICOP18-01;1,0;1,0\r\n";
+        assertThat(parser.parseValues(VALUES_HEADER + good)).hasSize(1);
+
+        assertThatThrownBy(() -> parser.parseValues(VALUES_HEADER + good + month + ";VPICOICOP18-01;1,0;1,0"))
+                .isInstanceOf(StatistikAustriaException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"C-VPIZR-0", "C-VPICOICOP18_5-0", "F-VPIMZBM"})
+    void eachMissingValueColumnIsNamed(String column) {
+        String header = VALUES_HEADER.replace(column, "SOMETHING-ELSE");
+
+        assertThatThrownBy(() -> parser.parseValues(header + "VPIZR-202611;VPICOICOP18-01;1,0;1,0"))
+                .isInstanceOf(StatistikAustriaException.class).hasMessageContaining(column);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"code", "name"})
+    void eachMissingGroupColumnIsNamed(String column) {
+        String header = GROUPS_HEADER.replaceFirst("(^|;)" + column + ";", "$1something_else;");
+
+        assertThatThrownBy(() -> parser.parseGroups(header + "VPICOICOP18-01;01 FOOD;x;y"))
+                .isInstanceOf(StatistikAustriaException.class).hasMessageContaining(column);
+    }
+
+    @Test
+    void onlyTheCodeInFrontAndTheTrailingMarkAreCutFromAName() {
+        String csv = GROUPS_HEADER + """
+                VPICOICOP18-01179;01179 Anderes Gemüse (ohne Kartoffeln) (V);x;y
+                VPICOICOP18-01163;01163 Obst (V) und Nüsse;x;y
+                VPICOICOP18-01111;01111 Reis (gekocht);x;y
+                VPICOICOP18-01250;01250 Wasser mit 100 % Quelle (V);x;y
+                """;
+
+        assertThat(parser.parseGroups(csv)).extracting(PriceIndexGroupDto::name).containsExactly(
+                "Anderes Gemüse (ohne Kartoffeln)", "Obst (V) und Nüsse", "Reis (gekocht)", "Wasser mit 100 % Quelle");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"01152", "01152   ", "01152 (V)", "   "})
+    void aNameThatIsOnlyTheCodeOrTheMarkIsNoName(String name) {
+        assertThatThrownBy(() -> parser.parseGroups(GROUPS_HEADER + "VPICOICOP18-01152;" + name + ";x;y"))
+                .isInstanceOf(StatistikAustriaException.class).hasMessageContaining("VPICOICOP18-01152");
+    }
+
+    @Test
+    void semicolonsAndLineBreaksInALaterColumnDoNotDisturbTheNames() {
+        String csv = "code;name;de_desc\r\n"
+                + "VPICOICOP18-01152;01152 Butter (V);\"Umfasst: Butter; Butterschmalz\r\nNicht: Margarine; Öl\"\r\n"
+                + "VPICOICOP18-01145;01145 Käse (V);\r\n";
+
+        assertThat(parser.parseGroups(csv)).containsExactly(new PriceIndexGroupDto("01152", "Butter"),
+                new PriceIndexGroupDto("01145", "Käse"));
+    }
 }

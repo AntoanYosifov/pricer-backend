@@ -6,6 +6,8 @@ import com.antdevrealm.pricer_backend.trend.dto.PriceIndexGroupDto;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,5 +110,60 @@ class PriceIndexStoreTest {
 
         assertThatThrownBy(() -> jdbc.update("UPDATE price_index SET month = DATE '2026-10-02'"))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("ck_price_index_month_first_day");
+    }
+
+    // ---- adversarial additions (qa-tester, issue #66) ----
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            uq_price_index_group_code | INSERT INTO price_index_group (code, name) VALUES ('01152', 'again')
+            uq_price_index_group_month | INSERT INTO price_index (price_index_group_id, month, index_value) SELECT price_index_group_id, month, 2 FROM price_index
+            ck_price_index_value_positive | UPDATE price_index SET index_value = 0
+            ck_price_index_value_positive | UPDATE price_index SET index_value = -1
+            price_index_price_index_group_id_fkey | DELETE FROM price_index_group
+            column "code" | UPDATE price_index_group SET code = NULL
+            column "name" | UPDATE price_index_group SET name = NULL
+            column "month" | UPDATE price_index SET month = NULL
+            column "index_value" | UPDATE price_index SET index_value = NULL
+            column "price_index_group_id" | UPDATE price_index SET price_index_group_id = NULL
+            """)
+    void theDatabaseEnforcesItsOwnRules(String reason, String sql) {
+        store.replaceAll(List.of(BUTTER), List.of(value(BUTTER, OCTOBER, "1")));
+        List<String> before = storedRows();
+
+        assertThatThrownBy(() -> jdbc.update(sql)).isInstanceOf(DataAccessException.class)
+                .hasMessageContaining(reason);
+        assertThat(storedRows()).isEqualTo(before);
+    }
+
+    @Test
+    void aRefusedSmallerFileChangesNeitherNamesNorGroups() {
+        store.replaceAll(List.of(BUTTER), List.of(value(BUTTER, OCTOBER, "1"), value(BUTTER, NOVEMBER, "2")));
+
+        assertThatThrownBy(() -> store.replaceAll(
+                List.of(new PriceIndexGroupDto("01152", "Butter neu"), CHEESE),
+                List.of(value(CHEESE, OCTOBER, "9"))))
+                .hasMessageContaining("2 are stored");
+
+        assertThat(jdbc.queryForList("SELECT code || ' ' || name FROM price_index_group", String.class))
+                .containsExactly("01152 Butter");
+    }
+
+    @Test
+    void aFileTheSizeOfTheRealOneIsStoredAndReplaced() {
+        List<PriceIndexGroupDto> groups = IntStream.range(0, 200)
+                .mapToObj(number -> new PriceIndexGroupDto("01%03d".formatted(number), "Gruppe " + number))
+                .toList();
+        List<MonthlyIndexDto> values = groups.stream()
+                .flatMap(group -> IntStream.range(0, 72)
+                        .mapToObj(offset -> value(group, YearMonth.of(2021, 1).plusMonths(offset), "100.50000")))
+                .toList();
+
+        store.replaceAll(groups, values);
+        store.replaceAll(groups, values);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM price_index", Integer.class)).isEqualTo(14_400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM price_index_group", Integer.class)).isEqualTo(200);
+        assertThat(store.findNewestMonth()).contains(YearMonth.of(2026, 12));
     }
 }

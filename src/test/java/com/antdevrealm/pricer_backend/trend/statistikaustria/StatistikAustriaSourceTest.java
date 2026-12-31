@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.YearMonth;
 
@@ -98,5 +99,54 @@ class StatistikAustriaSourceTest {
         server.stubFor(get("/groups.csv").willReturn(ok(GROUPS)));
 
         assertThatThrownBy(() -> source(valuesUrl).fetch()).isInstanceOf(StatistikAustriaException.class);
+    }
+
+    // ---- adversarial additions (qa-tester, issue #66) ----
+
+    @ParameterizedTest
+    @ValueSource(ints = {301, 302, 303, 307, 308})
+    void aRedirectIsNotASuccessEvenWhenItPointsToAGoodFile(int status) {
+        server.stubFor(get("/moved.csv").willReturn(ok(VALUES)));
+
+        assertThatThrownBy(() -> fetch(aResponse().withStatus(status).withHeader("Location", "/moved.csv"), GROUPS))
+                .isInstanceOf(StatistikAustriaException.class).hasMessageContaining("/values.csv");
+    }
+
+    @Test
+    void aSuccessfulStatusWithoutTheFileIsRefused() {
+        for (ResponseDefinitionBuilder useless : new ResponseDefinitionBuilder[]{ok(), ok(""), aResponse().withStatus(204),
+                ok("<!doctype html><html><body>Wartungsarbeiten</body></html>")}) {
+            assertThatThrownBy(() -> fetch(useless, GROUPS)).isInstanceOf(StatistikAustriaException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 404, 500})
+    void aBadGroupNamesDownloadRefusesTheWholeImport(int status) {
+        server.stubFor(get("/values.csv").willReturn(ok(VALUES)));
+        server.stubFor(get("/groups.csv").willReturn(aResponse().withStatus(status).withBody("<html>nope</html>")));
+
+        assertThatThrownBy(() -> source(server.baseUrl() + "/values.csv").fetch())
+                .isInstanceOf(StatistikAustriaException.class);
+    }
+
+    @Test
+    void oneFoodGroupWithoutANameAmongNamedOnesRefusesTheWholeImport() {
+        String values = VALUES + "VPIZR-202611;VPICOICOP18-01152;103,00000\n";
+
+        assertThatThrownBy(() -> fetch(ok(values), GROUPS)).isInstanceOf(StatistikAustriaException.class)
+                .hasMessageContaining("name");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text/csv", "text/plain", "application/octet-stream", "text/csv; charset=utf-8"})
+    void germanNamesSurviveWhateverContentTypeTheServerSends(String contentType) {
+        server.stubFor(get("/values.csv").willReturn(aResponse().withHeader("Content-Type", contentType)
+                .withBody(VALUES.getBytes(StandardCharsets.UTF_8))));
+        server.stubFor(get("/groups.csv").willReturn(aResponse().withHeader("Content-Type", contentType)
+                .withBody(GROUPS.getBytes(StandardCharsets.UTF_8))));
+
+        assertThat(source(server.baseUrl() + "/values.csv").fetch().priceIndexGroupDtos())
+                .containsExactly(new PriceIndexGroupDto("01145", "Käse"));
     }
 }

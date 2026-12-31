@@ -6,15 +6,24 @@ import com.antdevrealm.pricer_backend.trend.statistikaustria.StatistikAustriaPro
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.task.TaskSchedulingAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
+import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -51,6 +60,55 @@ class PriceIndexScheduleTest {
         new PriceIndexSchedule(importService).runDaily();
 
         verify(importService).run();
+    }
+
+    // ---- adversarial addition (qa-tester, issue #66) ----
+
+    /** Stands in for the daily price run. */
+    static class OtherSchedule {
+
+        private final CountDownLatch ran;
+
+        OtherSchedule(CountDownLatch ran) {
+            this.ran = ran;
+        }
+
+        @Scheduled(initialDelayString = "PT0.5S", fixedDelayString = "PT24H")
+        void runDaily() {
+            ran.countDown();
+        }
+    }
+
+    @Test
+    void aHangingImportDoesNotHoldUpAnotherSchedule() throws IOException {
+        Properties shipped = new Properties();
+        try (InputStream in = getClass().getResourceAsStream("/application.properties")) {
+            shipped.load(in);
+        }
+        CountDownLatch importStarted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch otherRan = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            importStarted.countDown();
+            return release.await(20, TimeUnit.SECONDS);
+        }).when(importService).run();
+
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(TaskSchedulingAutoConfiguration.class))
+                .withBean(PriceIndexImportService.class, () -> importService)
+                .withBean(OtherSchedule.class, () -> new OtherSchedule(otherRan))
+                .withUserConfiguration(PriceIndexSchedule.class)
+                .withPropertyValues("pricer.price-index.enabled=true", "pricer.price-index.initial-delay=0s",
+                        "pricer.price-index.interval=24h",
+                        "spring.task.scheduling.pool.size=" + shipped.getProperty("spring.task.scheduling.pool.size"))
+                .run(ctx -> {
+                    try {
+                        assertThat(importStarted.await(5, TimeUnit.SECONDS)).as("import started").isTrue();
+                        assertThat(otherRan.await(5, TimeUnit.SECONDS)).as("other schedule ran meanwhile").isTrue();
+                    } finally {
+                        release.countDown();
+                    }
+                });
     }
 
     @Nested

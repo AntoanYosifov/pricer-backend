@@ -323,6 +323,20 @@ class SeedFileReaderTest {
         }
     }
 
+    // qa-tester, issue #66: YAML could read 01152 or 0115 as an octal number and hand over another group.
+    @ParameterizedTest
+    @ValueSource(strings = {"01", "0115", "01152", "01161"})
+    void unquotedPriceIndexCodeNeverSilentlyBecomesAnotherCode(String scalar) {
+        String yaml = VALID.formatted("1")
+                .replace("category: kaese", "category: kaese\n    price_index_code: " + scalar);
+
+        try {
+            assertThat(read(yaml).products().getFirst().priceIndexCode()).isEqualTo(scalar);
+        } catch (InvalidSeedException rejected) {
+            assertThat(rejected).hasMessageContaining("price_index_code");
+        }
+    }
+
     @Test
     void theSourceNameDoesNotLeakIntoTheParsedContent() {
         byte[] bytes = VALID.formatted("1").getBytes(StandardCharsets.UTF_8);
