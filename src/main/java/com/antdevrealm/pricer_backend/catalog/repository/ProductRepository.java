@@ -41,4 +41,12 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             where p.slug in :slugs and p.removedFromSeedAt is null
             order by p.slug, r.code, rp.externalId""")
     List<ProductListingDto> findListings(Collection<String> slugs);
+
+    /** Products in the seed file whose food group is none of the given ones. Products without a group are left out. */
+    @Query("""
+            select p.slug
+            from ProductEntity p
+            where p.removedFromSeedAt is null and p.priceIndexCode not in :priceIndexCodes
+            order by p.slug""")
+    List<String> findSlugsWithOtherPriceIndexCodes(Collection<String> priceIndexCodes);
 }
