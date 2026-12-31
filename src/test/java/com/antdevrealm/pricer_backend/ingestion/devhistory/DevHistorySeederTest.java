@@ -11,6 +11,7 @@ import com.antdevrealm.pricer_backend.ingestion.heartbeat.HeartbeatProperties;
 import com.antdevrealm.pricer_backend.ingestion.observation.PriceObservationWriter;
 import com.antdevrealm.pricer_backend.ingestion.repository.IngestionRunRepository;
 import com.antdevrealm.pricer_backend.ingestion.run.SparPriceSchedule;
+import com.antdevrealm.pricer_backend.trend.run.PriceIndexSchedule;
 import com.jayway.jsonpath.JsonPath;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -67,6 +69,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
         "PRICER_SPAR_INGESTION_ENABLED=true",
+        "PRICER_PRICE_INDEX_ENABLED=true",
         "SPAR_PRICE_URL=http://localhost:1/price",
         "PRICER_HEARTBEAT_URL=http://localhost:1/ping"})
 @ActiveProfiles("dev")
@@ -138,6 +141,19 @@ class DevHistorySeederTest {
         List<String> badgeTypes = JsonPath.read(body, "$.products[*].stores[*].badge.type");
 
         assertThat(badgeTypes).contains(Arrays.stream(BadgeType.values()).map(Enum::name).toArray(String[]::new));
+    }
+
+    @Test
+    void theNationalTrendIsInventedForEveryFoodGroupExceptOne() {
+        String lastMonth = YearMonth.now(clock).minusMonths(1).toString();
+
+        assertThat(jdbc.queryForList("""
+                SELECT to_char(max(i.month), 'YYYY-MM') FROM price_index_group g
+                LEFT JOIN price_index i ON i.price_index_group_id = g.id
+                WHERE g.code IN (SELECT price_index_code FROM product) GROUP BY g.id""", String.class))
+                .hasSize(jdbc.queryForObject("SELECT count(DISTINCT price_index_code) FROM product", Integer.class))
+                .containsOnly(lastMonth, null).containsOnlyOnce((String) null);
+        assertThat(context.getBeansOfType(PriceIndexSchedule.class)).isEmpty();
     }
 
     @Test

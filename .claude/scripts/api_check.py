@@ -116,6 +116,34 @@ def unknown_product():
     expect(status == 404, f"answered {status}")
 
 
+@check("GET /api/products/{slug}/national-trend: months oldest first with the right yearly change, or an empty trend")
+def national_trend_of_every_product():
+    with_trend = without_trend = 0
+    for product in all_products():
+        slug = product["slug"]
+        status, trend = get(f"/api/products/{slug}/national-trend")
+        expect(status == 200, f"{slug} answered {status}")
+        expect("Statistik Austria" in trend["source"]["text"], f"{slug}: the attribution is missing")
+        months = trend["months"]
+        if not months:
+            without_trend += 1
+            expect(trend["group"] is trend["latestMonth"] is trend["percentVsYearAgo"] is None, f"{slug}: an empty trend has values")
+            continue
+        with_trend += 1
+        names = [month["month"] for month in months]
+        expect(names == sorted(set(names)) and len(names) == 61, f"{slug}: {len(names)} months, or repeated, or not oldest first")
+        expect(trend["latestMonth"] == names[-1] and trend["group"]["name"], f"{slug}: wrong newest month or no group name")
+        change = (months[-1]["index"] / months[-13]["index"] - 1) * 100
+        expect(abs(trend["percentVsYearAgo"] - change) <= 0.0501, f"{slug}: {trend['percentVsYearAgo']} %, expected {change}")
+    expect(with_trend and without_trend, "the invented data must show both a trend and a missing one")
+
+
+@check("GET /api/products/{slug}/national-trend: an unknown product answers 404")
+def national_trend_of_an_unknown_product():
+    status, _ = get("/api/products/no-such-product/national-trend")
+    expect(status == 404, f"answered {status}")
+
+
 failed = 0
 for feature, function in CHECKS:
     try:
