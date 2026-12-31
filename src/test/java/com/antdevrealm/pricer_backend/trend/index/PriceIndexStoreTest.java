@@ -120,7 +120,7 @@ class PriceIndexStoreTest {
             uq_price_index_group_month | INSERT INTO price_index (price_index_group_id, month, index_value) SELECT price_index_group_id, month, 2 FROM price_index
             ck_price_index_value_positive | UPDATE price_index SET index_value = 0
             ck_price_index_value_positive | UPDATE price_index SET index_value = -1
-            price_index_price_index_group_id_fkey | DELETE FROM price_index_group
+            fk_price_index_group | DELETE FROM price_index_group
             column "code" | UPDATE price_index_group SET code = NULL
             column "name" | UPDATE price_index_group SET name = NULL
             column "month" | UPDATE price_index SET month = NULL
