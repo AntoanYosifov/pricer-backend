@@ -60,6 +60,7 @@ class ArchitectureTest {
     private static final String PRICE = ROOT + ".price..";
     private static final String INGESTION = ROOT + ".ingestion..";
     private static final String BADGE = ROOT + ".badge..";
+    private static final String TREND = ROOT + ".trend..";
     private static final String API = ROOT + ".api..";
 
     private static final JavaClasses PRODUCTION_CODE = new ClassFileImporter()
@@ -99,6 +100,19 @@ class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage(BADGE)
                 .because("we store facts and compute judgments, so a wrong rule can be fixed for the whole history. "
                         + "Fix: call the badge where the answer is shown")
+                .check(PRODUCTION_CODE);
+    }
+
+    @Test
+    void theNationalTrendStaysApartFromOurPrices() {
+        noClasses().that().resideInAPackage(TREND)
+                .should().dependOnClassesThat().resideInAnyPackage(PRICE, INGESTION, BADGE)
+                .because("the trend is an official index for a whole food group, not a price of ours. "
+                        + "Fix: combine the two in the api")
+                .check(PRODUCTION_CODE);
+        noClasses().that().resideInAnyPackage(CATALOG, PRICE, INGESTION, BADGE)
+                .should().dependOnClassesThat().resideInAPackage(TREND)
+                .because("the daily prices and the badge must work without the trend. Fix: combine them in the api")
                 .check(PRODUCTION_CODE);
     }
 
@@ -156,15 +170,15 @@ class ArchitectureTest {
     }
 
     @Test
-    void sparAdapterDoesNotTouchTheDatabase() {
-        noClasses().that().resideInAPackage(ROOT + ".ingestion.spar..")
+    void sourceAdaptersDoNotTouchTheDatabase() {
+        noClasses().that().resideInAnyPackage(ROOT + ".ingestion.spar..", ROOT + ".trend.statistikaustria..")
                 .should().dependOnClassesThat(resideInAnyPackage(
                         "jakarta.persistence..", "org.hibernate..", "org.springframework.data..",
                         "org.springframework.jdbc..")
                         .or(assignableTo(Repository.class))
                         .or(annotatedWith(org.springframework.stereotype.Repository.class)))
-                .because("a source adapter only fetches and parses. Fix: return a record and let the service "
-                        + "in ingestion/service load and store")
+                .because("a source adapter only fetches and parses. Fix: return a record and let the "
+                        + "capability's service load and store")
                 .check(PRODUCTION_CODE);
     }
 

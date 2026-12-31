@@ -1,0 +1,115 @@
+package com.antdevrealm.pricer_backend.trend.service;
+
+import com.antdevrealm.pricer_backend.IntegrationTest;
+import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
+import com.antdevrealm.pricer_backend.trend.dto.MonthlyIndexDto;
+import com.antdevrealm.pricer_backend.trend.dto.PriceIndexGroupDto;
+import com.antdevrealm.pricer_backend.trend.index.PriceIndexStore;
+import com.antdevrealm.pricer_backend.trend.statistikaustria.StatistikAustriaResponse;
+import com.antdevrealm.pricer_backend.trend.statistikaustria.StatistikAustriaSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@IntegrationTest
+@Transactional
+@ExtendWith(OutputCaptureExtension.class)
+class PriceIndexImportServiceTest {
+
+    @Autowired
+    PriceIndexStore store;
+    @Autowired
+    ProductRepository productRepo;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final StatistikAustriaSource source = mock(StatistikAustriaSource.class);
+
+    @BeforeEach
+    void aFileUpToNovember() {
+        when(source.fetch()).thenReturn(fileUpTo(YearMonth.of(2026, 11)));
+    }
+
+    private static StatistikAustriaResponse fileUpTo(YearMonth newest) {
+        return new StatistikAustriaResponse(List.of(new PriceIndexGroupDto("01152", "Butter")), List.of(
+                new MonthlyIndexDto("01152", newest.minusMonths(1), new BigDecimal("104")),
+                new MonthlyIndexDto("01152", newest, new BigDecimal("103"))));
+    }
+
+    private void runAt(String instant) {
+        Clock clock = Clock.fixed(Instant.parse(instant), ZoneId.of("Europe/Vienna"));
+        new PriceIndexImportService(source, store, productRepo, clock).run();
+    }
+
+    @Test
+    void anEmptyStoreIsFilled() {
+        runAt("2026-12-31T09:00:00Z");
+
+        assertThat(store.findNewestMonth()).contains(YearMonth.of(2026, 11));
+    }
+
+    @Test
+    void nothingIsDownloadedWhileThePreviousMonthIsStored() {
+        runAt("2026-12-18T09:00:00Z");
+        runAt("2026-12-31T09:00:00Z");
+
+        verify(source, times(1)).fetch();
+    }
+
+    @Test
+    void inJanuaryDecemberOfTheYearBeforeIsDue() {
+        runAt("2026-12-31T09:00:00Z");
+        runAt("2027-01-02T09:00:00Z");
+        assertThat(store.findNewestMonth()).contains(YearMonth.of(2026, 11));
+
+        when(source.fetch()).thenReturn(fileUpTo(YearMonth.of(2026, 12)));
+        runAt("2027-01-20T09:00:00Z");
+        runAt("2027-01-21T09:00:00Z");
+
+        assertThat(store.findNewestMonth()).contains(YearMonth.of(2026, 12));
+        verify(source, times(3)).fetch();
+    }
+
+    @Test
+    void aFailedDownloadKeepsTheStoredValuesAndIsLoggedAsAnError(CapturedOutput output) {
+        runAt("2026-12-31T09:00:00Z");
+        when(source.fetch()).thenThrow(new IllegalStateException("no network"));
+
+        runAt("2027-01-20T09:00:00Z");
+
+        assertThat(store.findNewestMonth()).contains(YearMonth.of(2026, 11));
+        assertThat(output).contains("ERROR").contains("Price index import failed").contains("no network");
+    }
+
+    @Test
+    void onlyTrackedProductsWithAnUnknownCodeAreNamedInAWarning(CapturedOutput output) {
+        jdbc.execute("""
+                WITH c AS (INSERT INTO category (slug) VALUES ('c') RETURNING id)
+                INSERT INTO product (slug, name, category_id, unit_type, price_index_code, removed_from_seed_at)
+                SELECT slug, slug, c.id, 'WEIGHT', code, removed FROM c, (VALUES
+                    ('known', '01152', NULL::timestamptz), ('typo', '01199', NULL), ('none', NULL, NULL),
+                    ('gone', '01199', now())) AS p (slug, code, removed)""");
+
+        runAt("2026-12-31T09:00:00Z");
+
+        assertThat(output).contains("without values").contains("[typo]");
+    }
+}
