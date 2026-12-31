@@ -20,12 +20,12 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 /**
- * Replaces the national price index with an invented one that ends last month. The dev profile only starts on its own
- * database, so the real index is never touched.
+ * Replaces the national price index with an invented one that ends last month. It runs after the invented
+ * prices, which stop the start in any database but the dev one, so the real index is never touched.
  */
 @Component
 @Profile("dev")
-@Order(1)
+@Order(2)
 class DevTrendSeeder implements ApplicationRunner {
 
     /** Mineral water has no values, so that a page can show a product without a trend. */
