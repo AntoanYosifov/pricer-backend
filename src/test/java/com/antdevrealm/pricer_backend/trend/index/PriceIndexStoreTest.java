@@ -67,8 +67,8 @@ class PriceIndexStoreTest {
     }
 
     @Test
-    void aNewFileReplacesRevisedValuesNamesAndGroups() {
-        store.replaceAll(List.of(BUTTER, CHEESE), List.of(value(BUTTER, OCTOBER, "1"), value(CHEESE, OCTOBER, "2")));
+    void aNewFileReplacesRevisedValuesAndNames() {
+        store.replaceAll(List.of(BUTTER), List.of(value(BUTTER, OCTOBER, "1")));
 
         PriceIndexGroupDto renamedButter = new PriceIndexGroupDto("01152", "Butter neu");
         List<MonthlyIndexDto> revised = List.of(value(BUTTER, OCTOBER, "3"), value(BUTTER, NOVEMBER, "4"));
@@ -87,6 +87,20 @@ class PriceIndexStoreTest {
 
         assertThatThrownBy(() -> store.replaceAll(List.of(BUTTER), List.of(value(BUTTER, NOVEMBER, "9"))))
                 .hasMessageContaining("1 values").hasMessageContaining("2 are stored");
+        assertThat(storedRows()).isEqualTo(before);
+    }
+
+    @Test
+    void aFileOfTheSameSizeThatLostAStoredMonthOrGroupIsRefused() {
+        store.replaceAll(List.of(BUTTER), List.of(value(BUTTER, OCTOBER, "1"), value(BUTTER, NOVEMBER, "2")));
+        List<String> before = storedRows();
+
+        assertThatThrownBy(() -> store.replaceAll(List.of(BUTTER),
+                List.of(value(BUTTER, NOVEMBER, "2"), value(BUTTER, NOVEMBER.plusMonths(1), "3"))))
+                .hasMessageContaining("lacks 1 ").hasMessageContaining("01152 2026-10");
+        assertThatThrownBy(() -> store.replaceAll(List.of(CHEESE),
+                List.of(value(CHEESE, OCTOBER, "1"), value(CHEESE, NOVEMBER, "2"))))
+                .hasMessageContaining("lacks 2 ").hasMessageContaining("01152 2026-10");
         assertThat(storedRows()).isEqualTo(before);
     }
 
