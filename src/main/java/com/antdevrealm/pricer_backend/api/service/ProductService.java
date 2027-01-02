@@ -159,13 +159,17 @@ public class ProductService {
     }
 
     private static BigDecimal toUnitPrice(ObservedPriceDto observedPriceDto, UnitType unitType) {
+        BigDecimal sourceUnitPrice = observedPriceDto.sourceUnitPrice();
         BigDecimal quantity = observedPriceDto.sourceUnitQuantity();
-        if (observedPriceDto.price() == null || observedPriceDto.sourceUnitPrice() == null
-                || quantity == null || quantity.signum() <= 0
+        if (observedPriceDto.price() == null || !isPositive(sourceUnitPrice) || !isPositive(quantity)
                 || !SOURCE_UNITS.get(unitType).equals(observedPriceDto.sourceUnit())) {
             return null;
         }
-        return observedPriceDto.sourceUnitPrice().divide(quantity, MONEY_SCALE, RoundingMode.HALF_UP);
+        return sourceUnitPrice.divide(quantity, MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
     }
 
     /** The regular price and the reduction date stay null: they never change the badge, and this answer doesn't show them. */

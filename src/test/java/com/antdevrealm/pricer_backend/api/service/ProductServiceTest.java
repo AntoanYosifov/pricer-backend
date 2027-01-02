@@ -103,7 +103,7 @@ class ProductServiceTest {
 
     @ParameterizedTest
     @CsvSource({"1.39, 0.5600, 1.000, l", "1.39, 0.5600, 1.000, ", "1.39, 0.5600, , kg", "1.39, , 1.000, kg",
-            "1.39, 0.5600, 0.000, kg", ", 5.5600, 1.000, kg"})
+            "1.39, 0.5600, 0.000, kg", ", 5.5600, 1.000, kg", "1.39, -5.5600, 1.000, kg", "1.39, 0.0000, 1.000, kg"})
     void aUnitPriceWeCannotCompareIsLeftOut(String price, String unitPrice, String quantity, String unit) {
         UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
         observeWithUnitPrice(butter, 0, price, unitPrice, quantity, unit);
