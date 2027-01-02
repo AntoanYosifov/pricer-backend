@@ -59,7 +59,7 @@ class ProductControllerTest {
                 {"page": 0, "size": 20, "totalProducts": 1, "totalPages": 1, "products": [
                  {"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
                   {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
-                   "price": 1.60, "observedOn": "%s",
+                   "price": 1.60, "unitPrice": null, "observedOn": "%s",
                    "badge": {"type": "LOWEST_SEEN", "usualPrice": 2.00, "percentBelowUsual": 20.0}}]}]}"""
                 .formatted(today), STRICT));
     }
@@ -99,12 +99,13 @@ class ProductControllerTest {
         LocalDate today = LocalDate.now(clock);
         insertButter(today);
         jdbc.update("DELETE FROM price_observation WHERE observed_on < ?", today.minusDays(1));
-        jdbc.update("UPDATE price_observation SET on_promotion = true WHERE observed_on = ?", today);
+        jdbc.update("UPDATE price_observation SET on_promotion = true, source_unit_price = 6.4, "
+                + "source_unit_quantity = 1, source_unit = 'kg' WHERE observed_on = ?", today);
 
         mockMvc.perform(get("/api/products/butter")).andExpect(status().isOk()).andExpect(content().json("""
                 {"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
                   {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
-                   "price": 1.60, "observedOn": "%s",
+                   "price": 1.60, "unitPrice": 6.40, "observedOn": "%s",
                    "badge": {"type": "STILL_LEARNING", "usualPrice": null, "percentBelowUsual": null},
                    "history": [
                      {"observedOn": "%s", "price": 2.00, "onPromotion": null},
@@ -153,11 +154,11 @@ class ProductControllerTest {
         mockMvc.perform(get("/api/products/butter")).andExpect(status().isOk()).andExpect(content().json("""
                 {"slug": "butter", "name": "Butter", "category": "butter", "unitType": "WEIGHT", "stores": [
                   {"retailerCode": "billa", "retailerName": "BILLA", "url": "https://example.org/billa",
-                   "price": null, "observedOn": null,
+                   "price": null, "unitPrice": null, "observedOn": null,
                    "badge": {"type": "NO_CURRENT_PRICE", "usualPrice": null, "percentBelowUsual": null},
                    "history": []},
                   {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/butter",
-                   "price": null, "observedOn": "%s",
+                   "price": null, "unitPrice": null, "observedOn": "%s",
                    "badge": {"type": "NO_CURRENT_PRICE", "usualPrice": null, "percentBelowUsual": null},
                    "history": [
                      {"observedOn": "%s", "price": 2.00, "onPromotion": null},

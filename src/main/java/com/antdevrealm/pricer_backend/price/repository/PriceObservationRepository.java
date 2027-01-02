@@ -19,7 +19,8 @@ public interface PriceObservationRepository extends Repository<PriceObservationE
      */
     @Query("""
             select new com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto(
-                rp.id, po.observedOn, po.price, po.onPromotion)
+                rp.id, po.observedOn, po.price, po.onPromotion,
+                po.sourceUnitPrice, po.sourceUnitQuantity, po.sourceUnit)
             from PriceObservationEntity po
             join po.retailerProduct rp
             join rp.product p

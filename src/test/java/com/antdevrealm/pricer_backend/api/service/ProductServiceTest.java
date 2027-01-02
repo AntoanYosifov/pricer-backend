@@ -17,6 +17,8 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,7 +79,46 @@ class ProductServiceTest {
 
         assertThat(allProducts()).containsExactly(new ProductDto("butter", "Butter", "milch",
                 UnitType.WEIGHT, List.of(new StorePriceDto("spar", "SPAR", "https://example.org/butter",
-                new BigDecimal("1.70"), TODAY, new BadgeDto(BadgeType.STILL_LEARNING, null, null)))));
+                new BigDecimal("1.70"), null, TODAY, new BadgeDto(BadgeType.STILL_LEARNING, null, null)))));
+    }
+
+    @Test
+    void theUnitPriceIsTheNewestOneTheStoreGave() {
+        UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
+        observeWithUnitPrice(butter, 1, "1.70", "6.8000", "1.000", "kg");
+        observeWithUnitPrice(butter, 0, "1.39", "5.5550", "1.000", "kg");
+
+        assertThat(onlyStore().unitPrice()).isEqualTo(new BigDecimal("5.56"));
+        assertThat(productService.findBySlug("butter").orElseThrow().stores().getFirst().unitPrice())
+                .isEqualTo(new BigDecimal("5.56"));
+    }
+
+    @Test
+    void aUnitPriceForAnotherQuantityIsConvertedToOne() {
+        UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
+        observeWithUnitPrice(butter, 0, "1.39", "2.7800", "0.500", "kg");
+
+        assertThat(onlyStore().unitPrice()).isEqualTo(new BigDecimal("5.56"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1.39, 0.5600, 1.000, l", "1.39, 0.5600, 1.000, ", "1.39, 0.5600, , kg", "1.39, , 1.000, kg",
+            "1.39, 0.5600, 0.000, kg", ", 5.5600, 1.000, kg"})
+    void aUnitPriceWeCannotCompareIsLeftOut(String price, String unitPrice, String quantity, String unit) {
+        UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
+        observeWithUnitPrice(butter, 0, price, unitPrice, quantity, unit);
+
+        assertThat(onlyStore().unitPrice()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WEIGHT, kg", "VOLUME, l", "PIECE, Stk."})
+    void everyUnitTypeKnowsItsUnit(String unitType, String unit) {
+        UUID product = product("product", "Product");
+        jdbc.update("UPDATE product SET unit_type = ? WHERE id = ?", unitType, product);
+        observeWithUnitPrice(listing(product, spar, "https://example.org/product"), 0, "1.39", "0.3300", "1.000", unit);
+
+        assertThat(onlyStore().unitPrice()).isEqualTo(new BigDecimal("0.33"));
     }
 
     @Test
@@ -509,7 +550,7 @@ class ProductServiceTest {
 
     private static StorePriceDto withoutHistory(StoreDetailsDto storeDetailsDto) {
         return new StorePriceDto(storeDetailsDto.retailerCode(), storeDetailsDto.retailerName(), storeDetailsDto.url(),
-                storeDetailsDto.price(), storeDetailsDto.observedOn(), storeDetailsDto.badge());
+                storeDetailsDto.price(), storeDetailsDto.unitPrice(), storeDetailsDto.observedOn(), storeDetailsDto.badge());
     }
 
     private long statementsOf(Supplier<?> call) {
@@ -539,6 +580,18 @@ class ProductServiceTest {
         jdbc.update("INSERT INTO price_observation (retailer_product_id, outlet_id, observed_on, fetched_at, status, price) "
                         + "VALUES (?, ?, ?, now(), ?, ?)", listing, outlet, TODAY.minusDays(daysAgo),
                 price == null ? "UNAVAILABLE" : "OK", price == null ? null : new BigDecimal(price));
+    }
+
+    private void observeWithUnitPrice(UUID listing, int daysAgo, String price, String unitPrice, String quantity,
+                                      String unit) {
+        observe(listing, sparDefaultOutlet, daysAgo, price);
+        jdbc.update("UPDATE price_observation SET source_unit_price = ?, source_unit_quantity = ?, source_unit = ? "
+                        + "WHERE retailer_product_id = ? AND observed_on = ?", decimal(unitPrice), decimal(quantity), unit,
+                listing, TODAY.minusDays(daysAgo));
+    }
+
+    private static BigDecimal decimal(String value) {
+        return value == null ? null : new BigDecimal(value);
     }
 
     private UUID retailer(String code, String name) {

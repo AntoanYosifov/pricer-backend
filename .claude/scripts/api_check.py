@@ -110,6 +110,13 @@ def details_of_every_product():
             expect(newest == (store["observedOn"], store["price"]), f"{slug}: the history doesn't end with the shown price")
 
 
+@check("GET /api/products: every available product has a price per kg, l or piece, except one sold by weight")
+def unit_prices():
+    missing = [product["slug"] for product in all_products() for store in product["stores"]
+               if store["price"] is not None and not store["unitPrice"]]
+    expect(missing == ["bananen"], f"no unit price: {missing}")
+
+
 @check("GET /api/products/{slug}: an unknown product answers 404")
 def unknown_product():
     status, _ = get("/api/products/no-such-product")
