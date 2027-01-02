@@ -560,3 +560,258 @@ products:
         external_id: "2020005614192"
         url: https://www.spar.at/produktwelt/s-budget-100-orangensaft-p2020005614192
         # S-BUDGET 100% Orange 1 l
+
+  # Branded products, because the budget brand above hardly ever goes on promotion. Each was on offer at Spar on
+  # 2027-01-02. Their names carry the brand: a brand is never matched with another store's own brand.
+  - slug: nutella
+    name: Nutella
+    unit_type: WEIGHT
+    category: suesse-aufstriche
+    price_index_code: "01185"
+    retailers:
+      spar:
+        external_id: "4306832"
+        url: https://www.spar.at/produktwelt/ferrero-nutella-p4306832
+        # Ferrero Nutella 750 g
+
+  - slug: kinder-schokolade
+    name: Kinder Schokolade
+    unit_type: WEIGHT
+    category: schokolade
+    price_index_code: "01185"
+    retailers:
+      spar:
+        external_id: "7636912"
+        url: https://www.spar.at/produktwelt/ferrero-kinder-schokolade-8-riegel-p7636912
+        # Ferrero Kinder Schokolade 8 Riegel 100 g
+
+  - slug: milka-alpenmilch
+    name: Milka Alpenmilch
+    unit_type: WEIGHT
+    category: schokolade
+    price_index_code: "01185"
+    retailers:
+      spar:
+        external_id: "2020001931422"
+        url: https://www.spar.at/produktwelt/milka-alpenmilch-schokolade-p2020001931422
+        # Milka Alpenmilch Schokolade 250 g; the 90 g bar was not on offer
+
+  - slug: crunchips-paprika
+    name: Crunchips Paprika
+    unit_type: WEIGHT
+    category: knabbergebaeck
+    price_index_code: "01179"
+    retailers:
+      spar:
+        external_id: "4321941"
+        url: https://www.spar.at/produktwelt/lorenz-crunchips-paprika-p4321941
+        # Lorenz Crunchips Paprika 150 g
+
+  - slug: kellys-chips-classic
+    name: Kelly's Chips Classic
+    unit_type: WEIGHT
+    category: knabbergebaeck
+    price_index_code: "01179"
+    retailers:
+      spar:
+        external_id: "7525841"
+        url: https://www.spar.at/produktwelt/kelly-s-chips-classic-salted-p7525841
+        # Kelly's Chips Classic salted 150 g
+
+  - slug: soletti-salzstangerl
+    name: Soletti Salzstangerl
+    unit_type: WEIGHT
+    category: knabbergebaeck
+    price_index_code: "01113"
+    retailers:
+      spar:
+        external_id: "6988265"
+        url: https://www.spar.at/produktwelt/soletti-salzstangerl-p6988265
+        # Soletti Salzstangerl 230 g; Spar's catalog amount says 250 g, its comparisonPrice uses 230 g
+
+  - slug: oelz-super-soft-sandwich
+    name: Ölz Super Soft Sandwich
+    unit_type: WEIGHT
+    category: brot
+    price_index_code: "01113"
+    retailers:
+      spar:
+        external_id: "7944550"
+        url: https://www.spar.at/produktwelt/oelz-super-soft-sandwich-p7944550
+        # Ölz Super Soft Sandwich 750 g
+
+  - slug: manner-neapolitaner
+    name: Manner Neapolitaner Schnitten
+    unit_type: WEIGHT
+    category: kekse-und-waffeln
+    price_index_code: "01113"
+    retailers:
+      spar:
+        external_id: "7658068"
+        url: https://www.spar.at/produktwelt/manner-neapolitaner-schnitten-4er-p7658068
+        # Manner Neapolitaner Schnitten 4 x 75 g
+
+  - slug: tchibo-espresso-sizilianer-art
+    name: Tchibo Espresso Sizilianer Art
+    unit_type: WEIGHT
+    category: kaffee
+    price_index_code: "01220"
+    retailers:
+      spar:
+        external_id: "2020003842337"
+        url: https://www.spar.at/produktwelt/tchibo-espresso-sizilianer-art-p2020003842337
+        # Tchibo Espresso kräftig Sizilianer Art 1 kg; Spar's catalog amount says 0
+
+  - slug: eduscho-melange
+    name: Eduscho Melange
+    unit_type: WEIGHT
+    category: kaffee
+    price_index_code: "01220"
+    retailers:
+      spar:
+        external_id: "3434260"
+        url: https://www.spar.at/produktwelt/eduscho-melange-ganze-bohne-p3434260
+        # Eduscho Melange 500 g; no structured amount in Spar's catalog
+
+  - slug: dallmayr-prodomo
+    name: Dallmayr Prodomo gemahlen
+    unit_type: WEIGHT
+    category: kaffee
+    price_index_code: "01220"
+    retailers:
+      spar:
+        external_id: "871464"
+        url: https://www.spar.at/produktwelt/dallmayr-prodomo-prodomo-gemahlen-p871464
+        # Dallmayr Prodomo gemahlen 500 g
+
+  - slug: coca-cola
+    name: Coca-Cola
+    unit_type: VOLUME
+    category: limonade
+    price_index_code: "01260"
+    retailers:
+      spar:
+        external_id: "2020005439108"
+        url: https://www.spar.at/produktwelt/coca-cola-original-p2020005439108
+        # Coca-Cola 1,5 l PET; no structured amount in Spar's catalog
+
+  - slug: red-bull
+    name: Red Bull Energy Drink
+    unit_type: VOLUME
+    category: energydrink
+    price_index_code: "01290"
+    retailers:
+      spar:
+        external_id: "2020005442177"
+        url: https://www.spar.at/produktwelt/red-bull-energy-drink-p2020005442177
+        # Red Bull Energy Drink 250 ml can; no structured amount in Spar's catalog
+
+  - slug: voeslauer-prickelnd
+    name: Vöslauer prickelnd
+    unit_type: VOLUME
+    category: mineralwasser
+    price_index_code: "01250"
+    retailers:
+      spar:
+        external_id: "2020005444300"
+        url: https://www.spar.at/produktwelt/voeslauer-mineralwasser-prickelnd-p2020005444300
+        # Vöslauer Mineralwasser prickelnd 1,5 l
+
+  - slug: happy-day-orangensaft
+    name: Rauch Happy Day Orangensaft
+    unit_type: VOLUME
+    category: saft
+    price_index_code: "01210"
+    retailers:
+      spar:
+        external_id: "237048"
+        url: https://www.spar.at/produktwelt/rauch-happy-day-orangensaft-p237048
+        # Rauch Happy Day Orangensaft 1 l
+
+  - slug: fru-fru-kirsche
+    name: NÖM Fru Fru Kirsche
+    unit_type: WEIGHT
+    category: joghurt
+    price_index_code: "01146"
+    retailers:
+      spar:
+        external_id: "5303885"
+        url: https://www.spar.at/produktwelt/noem-fru-fru-kirsche-p5303885
+        # NÖM Fru Fru Kirsche 200 g, sour milk with fruit
+
+  - slug: schaerdinger-gouda-geschnitten
+    name: Schärdinger Gouda in Scheiben
+    unit_type: WEIGHT
+    category: kaese
+    price_index_code: "01145"
+    retailers:
+      spar:
+        external_id: "3464922"
+        url: https://www.spar.at/produktwelt/schaerdinger-gouda-in-scheiben-p3464922
+        # Schärdinger Gouda in Scheiben 150 g
+
+  - slug: philadelphia-natur
+    name: Philadelphia Natur
+    unit_type: WEIGHT
+    category: kaese
+    price_index_code: "01145"
+    retailers:
+      spar:
+        external_id: "6931261"
+        url: https://www.spar.at/produktwelt/philadelphia-klassisch-natur-p6931261
+        # Philadelphia Klassisch Natur 175 g
+
+  - slug: iglo-fischstaebchen
+    name: Iglo Fischstäbchen
+    unit_type: WEIGHT
+    category: fisch
+    price_index_code: "01133"
+    retailers:
+      spar:
+        external_id: "6800468"
+        url: https://www.spar.at/produktwelt/iglo-kaept-n-iglo-fischstaebchen-fangfrisch-blitzgefroren-15-stueck-p6800468
+        # Käpt'n Iglo Fischstäbchen 15 Stück 450 g
+
+  - slug: knorr-spaghetteria-bolognese
+    name: Knorr Spaghetteria Bolognese
+    unit_type: WEIGHT
+    category: fertiggerichte
+    price_index_code: "01191"
+    retailers:
+      spar:
+        external_id: "2020002605834"
+        url: https://www.spar.at/produktwelt/knorr-spaghetteria-bolognese-2-portionen-p2020002605834
+        # Knorr Spaghetteria Bolognese 2 Portionen 160 g
+
+  - slug: cremissimo-vanille
+    name: Eskimo Cremissimo Vanille
+    unit_type: VOLUME
+    category: eis
+    price_index_code: "01186"
+    retailers:
+      spar:
+        external_id: "3040058"
+        url: https://www.spar.at/produktwelt/eskimo-cremissimo-vanille-p3040058
+        # Eskimo Cremissimo Vanille 1 l
+
+  - slug: dany-sahne-schoko
+    name: Dany+Sahne Schoko
+    unit_type: WEIGHT
+    category: dessert
+    price_index_code: "01147"
+    retailers:
+      spar:
+        external_id: "3401927"
+        url: https://www.spar.at/produktwelt/danone-dany-sahne-schoko-p3401927
+        # Danone Dany+Sahne Schoko 190 g
+
+  - slug: kuner-curry-sauce
+    name: Kuner Curry Sauce
+    unit_type: VOLUME
+    category: saucen
+    price_index_code: "01193"
+    retailers:
+      spar:
+        external_id: "520614"
+        url: https://www.spar.at/produktwelt/kuner-curry-sauce-p520614
+        # Kuner Curry Sauce 250 ml; Spar's catalog unit says KG, its comparisonPrice uses litres

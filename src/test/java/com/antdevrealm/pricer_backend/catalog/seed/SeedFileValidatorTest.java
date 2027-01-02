@@ -57,7 +57,7 @@ class SeedFileValidatorTest {
         }
 
         assertThatCode(() -> validator.validate(file, "products.yaml")).doesNotThrowAnyException();
-        assertThat(file.products()).hasSize(50).allSatisfy(product ->
+        assertThat(file.products()).hasSize(73).allSatisfy(product ->
                 assertThat(product.priceIndexCode()).as(product.slug()).matches("01\\d{3}"));
     }
 

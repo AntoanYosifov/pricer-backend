@@ -14,7 +14,7 @@ This repository is the Spring Boot backend. The Angular frontend will live in it
 
 | Part | State |
 |---|---|
-| Database schema, product list (50 staples) | Done |
+| Database schema, product list (50 staples, 23 branded products) | Done |
 | Daily SPAR price run with an archive of raw responses | Running since 15 December 2026 |
 | Alerts when a daily run fails or never starts | Running since 19 December 2026 |
 | National price trend from Statistik Austria | Monthly import and API |
