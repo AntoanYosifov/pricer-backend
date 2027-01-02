@@ -10,6 +10,7 @@ public record StoreDetailsDto(
         String retailerName,
         String url,
         BigDecimal price,
+        BigDecimal unitPrice,
         LocalDate observedOn,
         BadgeDto badge,
         List<DailyPriceDto> history) {

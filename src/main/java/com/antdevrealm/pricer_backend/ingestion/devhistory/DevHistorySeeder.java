@@ -1,6 +1,7 @@
 package com.antdevrealm.pricer_backend.ingestion.devhistory;
 
 import com.antdevrealm.pricer_backend.catalog.entity.RetailerEntity;
+import com.antdevrealm.pricer_backend.catalog.enums.UnitType;
 import com.antdevrealm.pricer_backend.catalog.repository.RetailerRepository;
 import com.antdevrealm.pricer_backend.ingestion.dto.PriceObservationDto;
 import com.antdevrealm.pricer_backend.ingestion.entity.IngestionRunEntity;
@@ -79,14 +80,15 @@ class DevHistorySeeder implements ApplicationRunner {
 
     private List<Listing> findListings(UUID retailerId) {
         return jdbc.query("""
-                SELECT rp.id AS retailer_product_id, o.id AS outlet_id, p.slug
+                SELECT rp.id AS retailer_product_id, o.id AS outlet_id, p.slug, p.unit_type
                 FROM retailer_product rp
                 JOIN product p ON p.id = rp.product_id
                 JOIN outlet o ON o.retailer_id = rp.retailer_id AND o.is_default
                 WHERE rp.retailer_id = ?
                 ORDER BY p.slug""",
                 (row, rowNumber) -> new Listing(row.getObject("retailer_product_id", UUID.class),
-                        row.getObject("outlet_id", UUID.class), row.getString("slug")),
+                        row.getObject("outlet_id", UUID.class), row.getString("slug"),
+                        UnitType.valueOf(row.getString("unit_type"))),
                 retailerId);
     }
 
@@ -96,13 +98,15 @@ class DevHistorySeeder implements ApplicationRunner {
             return PriceObservationDto.unavailable(listing.retailerProductId(), listing.outletId(), devPrice.date(),
                     fetchedAt, ingestionRunId);
         }
+        DevUnitPrice devUnitPrice = DevUnitPrice.of(listing.slug(), listing.unitType(), devPrice.price());
         boolean priceReduced = devPrice.priceReducedSince() != null;
         return new PriceObservationDto(listing.retailerProductId(), listing.outletId(), devPrice.date(), fetchedAt,
-                ingestionRunId, devPrice.date(), devPrice.price(), devPrice.regularPrice(), null, null, null, null,
+                ingestionRunId, devPrice.date(), devPrice.price(), devPrice.regularPrice(), null,
+                devUnitPrice.price(), devUnitPrice.quantity(), devUnitPrice.unit(),
                 devPrice.onPromotion(), devPrice.onPromotion(), false, priceReduced, devPrice.priceReducedSince(),
                 priceReduced ? "PREISGESENKT" : null, false, false, false);
     }
 
-    private record Listing(UUID retailerProductId, UUID outletId, String slug) {
+    private record Listing(UUID retailerProductId, UUID outletId, String slug, UnitType unitType) {
     }
 }

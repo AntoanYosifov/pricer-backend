@@ -133,7 +133,7 @@ class ProductControllerContractTest {
                 .contains("select")
                 .doesNotContain("created_at", "website_url", ".ean", "brand", "pack_size", "pack_unit",
                         "base_factor", "catalog_refreshed_at", "fetched_at", "ingestion_run_id",
-                        "source_price_date", "regular_price", "price_reduced_since", "omnibus_price", "unit_price", "source_unit", "everyday_low_price",
+                        "source_price_date", "regular_price", "price_reduced_since", "omnibus_price", ".unit_price", "everyday_low_price",
                         "multibuy_discount", "percentage_discount", "app_voucher", "price_reduction_reason"));
     }
 
@@ -420,7 +420,7 @@ class ProductControllerContractTest {
         return """
                 {"slug": "%1$s", "name": "%1$s", "category": "dairy", "unitType": "WEIGHT", "stores": [
                   {"retailerCode": "spar", "retailerName": "SPAR", "url": "https://example.org/p",
-                   "price": %2$s, "observedOn": %3$s,
+                   "price": %2$s, "unitPrice": null, "observedOn": %3$s,
                    "badge": {"type": "%4$s", "usualPrice": null, "percentBelowUsual": null}}]}"""
                 .formatted(slug, price, observedOn, badgeType);
     }

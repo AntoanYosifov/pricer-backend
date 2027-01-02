@@ -12,6 +12,7 @@ import com.antdevrealm.pricer_backend.badge.BadgeResult;
 import com.antdevrealm.pricer_backend.badge.value.BadgeThresholds;
 import com.antdevrealm.pricer_backend.badge.value.PricePoint;
 import com.antdevrealm.pricer_backend.catalog.dto.ProductListingDto;
+import com.antdevrealm.pricer_backend.catalog.enums.UnitType;
 import com.antdevrealm.pricer_backend.catalog.repository.ProductRepository;
 import com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto;
 import com.antdevrealm.pricer_backend.price.repository.PriceObservationRepository;
@@ -37,6 +38,9 @@ import java.util.stream.Collectors;
 public class ProductService {
 
     private static final int MONEY_SCALE = 2;
+    /** How the stores write the unit we compare in. A price for any other unit is left out instead of guessed. */
+    private static final Map<UnitType, String> SOURCE_UNITS =
+            Map.of(UnitType.WEIGHT, "kg", UnitType.VOLUME, "l", UnitType.PIECE, "Stk.");
 
     private final ProductRepository productRepo;
     private final PriceObservationRepository priceObservationRepo;
@@ -131,14 +135,16 @@ public class ProductService {
     private StorePriceDto toStorePriceDto(ProductListingDto productListingDto,
                                           List<ObservedPriceDto> newestFirstObservedPriceDtos, Clock requestClock) {
         BigDecimal price = null;
+        BigDecimal unitPrice = null;
         LocalDate observedOn = null;
         if (!newestFirstObservedPriceDtos.isEmpty()) {
             ObservedPriceDto newestObservedPriceDto = newestFirstObservedPriceDtos.getFirst();
             price = newestObservedPriceDto.price();
+            unitPrice = toUnitPrice(newestObservedPriceDto, productListingDto.unitType());
             observedOn = newestObservedPriceDto.observedOn();
         }
         return new StorePriceDto(productListingDto.retailerCode(), productListingDto.retailerName(),
-                productListingDto.url(), price, observedOn, toBadgeDto(newestFirstObservedPriceDtos, requestClock));
+                productListingDto.url(), price, unitPrice, observedOn, toBadgeDto(newestFirstObservedPriceDtos, requestClock));
     }
 
     private StoreDetailsDto toStoreDetailsDto(ProductListingDto productListingDto,
@@ -149,7 +155,21 @@ public class ProductService {
                         observedPriceDto.onPromotion()))
                 .toList();
         return new StoreDetailsDto(storePriceDto.retailerCode(), storePriceDto.retailerName(), storePriceDto.url(),
-                storePriceDto.price(), storePriceDto.observedOn(), storePriceDto.badge(), oldestFirstDailyPriceDtos);
+                storePriceDto.price(), storePriceDto.unitPrice(), storePriceDto.observedOn(), storePriceDto.badge(), oldestFirstDailyPriceDtos);
+    }
+
+    private static BigDecimal toUnitPrice(ObservedPriceDto observedPriceDto, UnitType unitType) {
+        BigDecimal sourceUnitPrice = observedPriceDto.sourceUnitPrice();
+        BigDecimal quantity = observedPriceDto.sourceUnitQuantity();
+        if (observedPriceDto.price() == null || !isPositive(sourceUnitPrice) || !isPositive(quantity)
+                || !SOURCE_UNITS.get(unitType).equals(observedPriceDto.sourceUnit())) {
+            return null;
+        }
+        return sourceUnitPrice.divide(quantity, MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private static boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
     }
 
     /** The regular price and the reduction date stay null: they never change the badge, and this answer doesn't show them. */
