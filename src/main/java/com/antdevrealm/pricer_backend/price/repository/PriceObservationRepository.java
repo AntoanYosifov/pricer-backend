@@ -16,11 +16,17 @@ public interface PriceObservationRepository extends Repository<PriceObservationE
     /**
      * Prices of the given products, newest first, both days included. Only prices from the default outlet of the
      * listing's own retailer.
+     * <p>On a day with a multibuy offer ("2 + 2 free") the stored price and unit price only hold for several items. The
+     * regular price, which one item costs, is returned instead, without a unit price: scaling the rounded one up can be
+     * wrong by a cent. The promotion flag stays as the store sent it.
      */
     @Query("""
             select new com.antdevrealm.pricer_backend.price.dto.ObservedPriceDto(
-                rp.id, po.observedOn, po.price, po.onPromotion,
-                po.sourceUnitPrice, po.sourceUnitQuantity, po.sourceUnit)
+                rp.id, po.observedOn,
+                case when po.multibuyDiscount = true then po.regularPrice else po.price end,
+                po.onPromotion,
+                case when coalesce(po.multibuyDiscount, false) = false then po.sourceUnitPrice end,
+                po.sourceUnitQuantity, po.sourceUnit)
             from PriceObservationEntity po
             join po.retailerProduct rp
             join rp.product p

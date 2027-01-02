@@ -133,8 +133,8 @@ class ProductControllerContractTest {
                 .contains("select")
                 .doesNotContain("created_at", "website_url", ".ean", "brand", "pack_size", "pack_unit",
                         "base_factor", "catalog_refreshed_at", "fetched_at", "ingestion_run_id",
-                        "source_price_date", "regular_price", "price_reduced_since", "omnibus_price", ".unit_price", "everyday_low_price",
-                        "multibuy_discount", "percentage_discount", "app_voucher", "price_reduction_reason"));
+                        "source_price_date", "price_reduced_since", "omnibus_price", ".unit_price", "everyday_low_price",
+                        "percentage_discount", "app_voucher", "price_reduction_reason"));
     }
 
     @Test

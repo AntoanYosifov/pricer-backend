@@ -199,6 +199,65 @@ class ProductServiceTest {
     }
 
     @Test
+    void aMultibuyDayShowsThePriceOfASingleItem() {
+        UUID milka = listing(product("milka", "Milka"), spar, "https://example.org/milka");
+        observeDays(milka, 0, 20, "4.99");
+        offerMultibuy(0, "2.49", "4.99");
+
+        assertThat(onlyStore()).extracting(StorePriceDto::price, StorePriceDto::badge)
+                .containsExactly(new BigDecimal("4.99"),
+                        new BadgeDto(BadgeType.NORMAL, new BigDecimal("4.99"), new BigDecimal("0.0")));
+        assertThat(historyOf("milka").getLast())
+                .isEqualTo(new DailyPriceDto(TODAY, new BigDecimal("4.99"), true));
+    }
+
+    @Test
+    void aMultibuyDayHidesTheUnitPriceOfTheOffer() {
+        UUID milka = listing(product("milka", "Milka"), spar, "https://example.org/milka");
+        observeWithUnitPrice(milka, 0, "4.99", "19.96", "1", "kg");
+        assertThat(onlyStore().unitPrice()).isEqualTo(new BigDecimal("19.96"));
+
+        jdbc.update("UPDATE price_observation SET source_unit_price = 9.96 WHERE observed_on = ?", TODAY);
+        offerMultibuy(0, "2.49", "4.99");
+
+        assertThat(onlyStore()).extracting(StorePriceDto::price, StorePriceDto::unitPrice)
+                .containsExactly(new BigDecimal("4.99"), null);
+    }
+
+    @Test
+    void pastMultibuyDaysDoNotLowerTheUsualPrice() {
+        UUID milka = listing(product("milka", "Milka"), spar, "https://example.org/milka");
+        observeDays(milka, 0, 36, "4.99");
+        for (int daysAgo = 1; daysAgo <= 20; daysAgo++) {
+            offerMultibuy(daysAgo, "2.49", "4.99");
+        }
+
+        assertThat(onlyStore().badge().type()).isEqualTo(BadgeType.NORMAL);
+        assertThat(onlyStore().badge().usualPrice()).isEqualByComparingTo("4.99");
+    }
+
+    @Test
+    void aMultibuyDayWithoutASinglePriceShowsNoPrice() {
+        UUID milka = listing(product("milka", "Milka"), spar, "https://example.org/milka");
+        observeDays(milka, 0, 20, "4.99");
+        offerMultibuy(0, "2.49", null);
+
+        assertThat(onlyStore().price()).isNull();
+        assertThat(onlyStore().badge().type()).isEqualTo(BadgeType.NO_CURRENT_PRICE);
+    }
+
+    @Test
+    void aPromotionForASingleItemKeepsItsPrice() {
+        UUID nutella = listing(product("nutella", "Nutella"), spar, "https://example.org/nutella");
+        observeDays(nutella, 0, 20, "6.59");
+        jdbc.update("UPDATE price_observation SET price = 5.59, regular_price = 6.59, on_promotion = true, "
+                + "multibuy_discount = false WHERE observed_on = ?", TODAY);
+
+        assertThat(onlyStore().price()).isEqualByComparingTo("5.59");
+        assertThat(historyOf("nutella").getLast().onPromotion()).isTrue();
+    }
+
+    @Test
     void theWindowHoldsNinetyDaysAndNoFutureOnes() {
         UUID butter = listing(product("butter", "Butter"), spar, "https://example.org/butter");
         observe(butter, sparDefaultOutlet, -1, "9.99");
@@ -592,6 +651,13 @@ class ProductServiceTest {
 
     private static BigDecimal decimal(String value) {
         return value == null ? null : new BigDecimal(value);
+    }
+
+    /** As Spar sends "2 + 2 free": the price is what one item costs if the customer buys four. */
+    private void offerMultibuy(int daysAgo, String priceEach, String singlePrice) {
+        jdbc.update("UPDATE price_observation SET price = ?, regular_price = ?, on_promotion = true, "
+                        + "multibuy_discount = true WHERE observed_on = ?", decimal(priceEach),
+                decimal(singlePrice), TODAY.minusDays(daysAgo));
     }
 
     private UUID retailer(String code, String name) {
